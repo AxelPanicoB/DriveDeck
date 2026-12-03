@@ -91,6 +91,37 @@ object CarShell {
         return true
     }
 
+    /**
+     * After a phone restart: turns Wireless debugging on (with the permission the helper gave us),
+     * starts the helper, and turns it back off if it was off. True once there's nothing left to do.
+     */
+    fun autoStart(context: Context): Boolean {
+        val log = DiagnosticLogger(context, "car-shell")
+        if (!dev.caraalink.settings.AppSettings.carApps(context) || !isPaired(context)) return true
+        if (isRunning(context)) return true
+        if (context.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            log.log("auto start: no permission yet (start the helper by hand once)")
+            return true
+        }
+        val resolver = context.contentResolver
+        val wasOn = android.provider.Settings.Global.getInt(resolver, "adb_wifi_enabled", 0) == 1
+        try {
+            if (!wasOn) android.provider.Settings.Global.putInt(resolver, "adb_wifi_enabled", 1)
+            repeat(3) { attempt ->
+                Thread.sleep(if (attempt == 0) 2_000 else 4_000)
+                val result = start(context)
+                if (result.isSuccess) {
+                    log.log("auto start: helper running")
+                    return true
+                }
+                log.log("auto start: ${result.exceptionOrNull()?.message}")
+            }
+            return false
+        } finally {
+            if (!wasOn) runCatching { android.provider.Settings.Global.putInt(resolver, "adb_wifi_enabled", 0) }
+        }
+    }
+
     // --- Wireless debugging ---
 
     private class Adb(private val context: Context) : AbsAdbConnectionManager() {

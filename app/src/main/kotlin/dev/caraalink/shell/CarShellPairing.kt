@@ -105,3 +105,39 @@ class CarShellUpdateReceiver : BroadcastReceiver() {
         }.start()
     }
 }
+
+/** After the phone restarts: start the helper on our own once there's Wi-Fi (see [CarShell.autoStart]). */
+class CarShellBootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        CarShellStartJob.schedule(context.applicationContext)
+    }
+}
+
+/** Runs [CarShell.autoStart] when Wi-Fi is up; tries again later if it couldn't. */
+class CarShellStartJob : android.app.job.JobService() {
+    override fun onStartJob(params: android.app.job.JobParameters): Boolean {
+        val app = applicationContext
+        Thread {
+            val done = runCatching { CarShell.autoStart(app) }.getOrDefault(false)
+            jobFinished(params, !done)
+        }.start()
+        return true
+    }
+
+    override fun onStopJob(params: android.app.job.JobParameters) = true
+
+    companion object {
+        private const val JOB_ID = 47231
+
+        fun schedule(context: Context) {
+            if (!dev.caraalink.settings.AppSettings.carApps(context) || !CarShell.isPaired(context)) return
+            val job = android.app.job.JobInfo.Builder(JOB_ID, android.content.ComponentName(context, CarShellStartJob::class.java))
+                // Wireless debugging only works on Wi-Fi.
+                .setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_UNMETERED)
+                .setBackoffCriteria(30_000L, android.app.job.JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+                .build()
+            context.getSystemService(android.app.job.JobScheduler::class.java)?.schedule(job)
+        }
+    }
+}

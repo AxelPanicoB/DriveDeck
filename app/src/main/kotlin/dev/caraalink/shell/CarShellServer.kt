@@ -74,6 +74,10 @@ object CarShellServer {
         runCatching {
             ProcessBuilder("appops", "set", dev.caraalink.BuildConfig.APPLICATION_ID, "SYSTEM_ALERT_WINDOW", "allow").start().waitFor()
         }
+        // Lets AA Bridge turn Wireless debugging on by itself after a phone restart, to start us again.
+        runCatching {
+            ProcessBuilder("pm", "grant", dev.caraalink.BuildConfig.APPLICATION_ID, "android.permission.WRITE_SECURE_SETTINGS").start().waitFor()
+        }
         Thread({ acceptLoop(server, apk) }, "car-shell-accept").start()
         Looper.loop()
     }
