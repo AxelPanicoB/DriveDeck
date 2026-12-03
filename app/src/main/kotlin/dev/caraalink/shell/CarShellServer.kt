@@ -83,6 +83,8 @@ object CarShellServer {
         runCatching {
             ProcessBuilder("pm", "grant", dev.caraalink.BuildConfig.APPLICATION_ID, "android.permission.WRITE_SECURE_SETTINGS").start().waitFor()
         }
+        // Floating windows we turned off for a car that left while we weren't running: give them back.
+        apps.execute { restorePip() }
         Thread({ acceptLoop(server, apk) }, "car-shell-accept").start()
         Looper.loop()
     }
@@ -221,6 +223,7 @@ object CarShellServer {
                 val id = vd.display.displayId
                 apps.execute {
                     tasks(id).filter { it.freeform }.forEach { run(listOf("am", "stack", "remove", it.id)) }
+                    restorePip()
                     main.post {
                         if (out == null && display === vd) {
                             vd.release()
@@ -430,6 +433,7 @@ object CarShellServer {
             run(listOf("am", "compat", "enable", "--no-kill", "OVERRIDE_ANY_ORIENTATION_TO_USER", pkg))
         }
         tasks(displayId).filter { it.freeform && pkg !in it.packages }.forEach { run(listOf("am", "stack", "remove", it.id)) }
+        if (pkg != dev.caraalink.BuildConfig.APPLICATION_ID) noPip(pkg)
         bringOver(displayId, pkg)
         val args = mutableListOf("am", "start", "--display", displayId.toString())
         // Full screen unless asked otherwise: HyperOS leaves full-screen apps alone (Recents on the phone minimizes windows).
@@ -447,6 +451,33 @@ object CarShellServer {
         Thread.sleep(300)
         open(displayId, component, bounds, retry = false, superseded = superseded)
     }
+
+    /**
+     * Google Maps navigating (and other apps) shrink to a floating window when another app opens over them:
+     * fine on the phone, in the way on the car. While the car is here they just go behind instead, still
+     * running (navigation keeps going); [restorePip] gives the floating window back once the car leaves.
+     */
+    private fun noPip(pkg: String) {
+        if (pkg in pipOff) return
+        val now = run(listOf("appops", "get", pkg, "PICTURE_IN_PICTURE"))
+        if ("ignore" in now || "deny" in now) return // the owner turned it off: leave it that way
+        run(listOf("appops", "set", pkg, "PICTURE_IN_PICTURE", "ignore"))
+        pipOff += pkg
+        runCatching { File(PIP_FILE).writeText(pipOff.joinToString(",")) }
+        log("floating window off for $pkg while on the car")
+    }
+
+    private fun restorePip() {
+        val saved = runCatching { File(PIP_FILE).readText().split(',') }.getOrDefault(emptyList())
+        (saved + pipOff).map { it.trim() }.filter { it.isNotEmpty() }.toSet().forEach {
+            run(listOf("appops", "set", it, "PICTURE_IN_PICTURE", "default"))
+        }
+        pipOff.clear()
+        runCatching { File(PIP_FILE).delete() }
+    }
+
+    /** Apps whose floating window we turned off for the car (touched only on the [apps] thread). */
+    private val pipOff = mutableSetOf<String>()
 
     /**
      * Split screen: an app lives on one display at a time, and starting it again only brings it up where it
@@ -668,6 +699,7 @@ object CarShellServer {
     private const val DISPLAY_NAME = "DriveDeck car"
     private const val APPS_DISPLAY_NAME = "DriveDeck apps"
     private const val SPLIT_DISPLAY_NAME = "DriveDeck apps 2"
+    private const val PIP_FILE = "/data/local/tmp/drivedeck_nopip.txt"
     private const val KEEP_DISPLAY_MS = 30_000L
     private const val XIAOMI_FREEFORM_SCALE = 0.7f
     private const val WATCH_MS = 2_000L
