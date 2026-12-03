@@ -221,6 +221,7 @@
     <string name="dd_setup_car_title">Connect your car</string>
     <string name="dd_setup_car_body">Plug the phone into the car with the USB cable. If it asks which app to open, choose DriveDeck and Always. In a few seconds the map shows on the car screen.</string>
     <string name="dd_setup_use_aa">My phone is not supported: use Android Auto</string>
+    <string name="dd_setup_back_to_dd">← Back to DriveDeck (apps on the car)</string>
     <string name="dd_home_connecting_body">DriveDeck will appear on your car screen.</string>
     <string name="dd_home_connected_body">DriveDeck is on your car screen.</string>
     <string name="dd_home_help">Need help?</string>

@@ -201,6 +201,7 @@
     <string name="dd_setup_car_title">Conecta tu carro</string>
     <string name="dd_setup_car_body">Conecta el celular al carro con el cable USB. Si pregunta qué app abrir, elige DriveDeck y Siempre. En unos segundos verás el mapa en la pantalla del carro.</string>
     <string name="dd_setup_use_aa">Mi celular no es compatible: usar Android Auto</string>
+    <string name="dd_setup_back_to_dd">← Volver a DriveDeck (apps en el carro)</string>
     <string name="dd_home_connecting_body">DriveDeck aparecerá en la pantalla de tu carro.</string>
     <string name="dd_home_connected_body">DriveDeck está en la pantalla de tu carro.</string>
     <string name="dd_home_help">¿Necesitas ayuda?</string>

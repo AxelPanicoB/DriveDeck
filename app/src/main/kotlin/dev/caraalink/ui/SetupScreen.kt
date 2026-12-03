@@ -109,24 +109,33 @@ private fun driveDeckStep(context: Context, helperRunning: Boolean): Int = when 
 @Composable
 fun SetupScreen(onDone: () -> Unit, onOpenNearby: () -> Unit) {
     val context = LocalContext.current
-    if (driveDeckSetup(context)) DriveDeckSetup(onDone) else AaSetup(onDone, onOpenNearby)
+    var driveDeck by remember { mutableStateOf(driveDeckSetup(context)) }
+    val canDriveDeck = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+    if (driveDeck) {
+        DriveDeckSetup(onDone, onUseAa = {
+            AppSettings.setCarApps(context, false)
+            driveDeck = false
+        })
+    } else {
+        val back = if (canDriveDeck) ({
+            AppSettings.setCarApps(context, true)
+            driveDeck = true
+        }) else null
+        // The phone's Back button goes back to the DriveDeck steps too, instead of leaving the app.
+        androidx.activity.compose.BackHandler(enabled = back != null) { back?.invoke() }
+        AaSetup(onDone, onOpenNearby, onUseDriveDeck = back)
+    }
 }
 
 @Composable
-private fun DriveDeckSetup(onDone: () -> Unit) {
+private fun DriveDeckSetup(onDone: () -> Unit, onUseAa: () -> Unit) {
     val context = LocalContext.current
     var step by remember { mutableIntStateOf(driveDeckStep(context, helperRunning = false)) }
     var requested by rememberSaveable { mutableStateOf(false) }
     var starting by remember { mutableStateOf(false) }
     var startError by remember { mutableStateOf<String?>(null) }
-    var useAa by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-
-    if (useAa) {
-        AaSetup(onDone, onOpenNearby = {})
-        return
-    }
 
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -213,10 +222,7 @@ private fun DriveDeckSetup(onDone: () -> Unit) {
                 StepCard(6, step, R.string.dd_setup_car_title, R.string.dd_setup_car_body, action = null)
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        TextButton(onClick = {
-                            AppSettings.setCarApps(context, false)
-                            useAa = true
-                        }) { Text(stringResource(R.string.dd_setup_use_aa)) }
+                        TextButton(onClick = onUseAa) { Text(stringResource(R.string.dd_setup_use_aa)) }
                         SendLogsLink()
                     }
                 }
@@ -228,7 +234,7 @@ private fun DriveDeckSetup(onDone: () -> Unit) {
 
 /** The Android Auto steps: phones older than Android 11, or drivers who chose Android Auto. */
 @Composable
-private fun AaSetup(onDone: () -> Unit, onOpenNearby: () -> Unit) {
+private fun AaSetup(onDone: () -> Unit, onOpenNearby: () -> Unit, onUseDriveDeck: (() -> Unit)? = null) {
     val context = LocalContext.current
     var step by remember { mutableIntStateOf(progress(context, serverRunning = false).currentStep()) }
     var requested by rememberSaveable { mutableStateOf(false) }
@@ -294,7 +300,12 @@ private fun AaSetup(onDone: () -> Unit, onOpenNearby: () -> Unit) {
                 StepCard(4, step, R.string.setup_car_title, R.string.setup_car_body) {
                     TextButton(onClick = onOpenNearby) { Text(stringResource(R.string.home_connect_wireless)) }
                 }
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { SendLogsLink() }
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        onUseDriveDeck?.let { TextButton(onClick = it) { Text(stringResource(R.string.dd_setup_back_to_dd)) } }
+                        SendLogsLink()
+                    }
+                }
                 Spacer(Modifier.height(24.dp))
             }
         }
