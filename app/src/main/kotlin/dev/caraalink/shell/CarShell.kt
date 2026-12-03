@@ -39,6 +39,7 @@ object CarShell {
     const val PORT = 47231
     const val PROTOCOL = 4
     const val PID_FILE = "/data/local/tmp/drivedeck_car.pid"
+    private const val LEGACY_PID_FILE = "/data/local/tmp/aabridge_car.pid"
 
     const val OP_START = 1
     const val OP_KEYFRAME = 2
@@ -63,7 +64,8 @@ object CarShell {
     /** The shell command that (re)starts the helper from [apk], detached so it outlives the debugging link. */
     fun startCommand(apk: String, token: String, delaySeconds: Int = 0): String {
         val wait = if (delaySeconds > 0) "sleep $delaySeconds; " else ""
-        return "${wait}kill \$(cat $PID_FILE 2>/dev/null) 2>/dev/null; " +
+        // Also stops AA Bridge's helper: it outlives that app's uninstall and keeps our port until the phone restarts.
+        return "${wait}kill \$(cat $PID_FILE $LEGACY_PID_FILE 2>/dev/null) 2>/dev/null; rm -f $LEGACY_PID_FILE; " +
             "AAB_TOKEN=$token CLASSPATH=$apk nohup setsid app_process /system/bin --nice-name=drivedeck_car $SERVER_CLASS " +
             ">/dev/null 2>&1 &"
     }
