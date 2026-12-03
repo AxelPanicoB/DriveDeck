@@ -1,15 +1,23 @@
 package dev.caraalink.video
 
 import android.app.Activity
+import android.app.Dialog
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Display
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
+
+/** A car screen that can also be shown inside [CarHostActivity]; it hears when it appears and goes there. */
+interface HostedScreen {
+    fun onHostedStart()
+    fun onHostedStop()
+}
 
 /**
  * Car apps mode: an empty full-screen activity the helper opens on its car
- * display, so our car screens ([CarWindow]) have somewhere to live there.
+ * display, so our car screens have somewhere to live there (see [host]).
  * Never meant for the phone screen: it closes if it ever lands there.
  */
 class CarHostActivity : Activity() {
@@ -34,7 +42,23 @@ class CarHostActivity : Activity() {
         if (displayId() == Display.DEFAULT_DISPLAY) finish()
     }
 
+    private var shown: Dialog? = null
+
+    /** Shows [screen]'s content here instead of in its own window, which Android refuses on this display. */
+    fun host(screen: Dialog) {
+        (shown as? HostedScreen)?.onHostedStop()
+        screen.create()
+        val content = screen.findViewById<ViewGroup>(android.R.id.content)
+        val view = content.getChildAt(0)
+        content.removeView(view)
+        setContentView(view)
+        shown = screen
+        (screen as? HostedScreen)?.onHostedStart()
+    }
+
     override fun onDestroy() {
+        (shown as? HostedScreen)?.onHostedStop()
+        shown = null
         if (current === this) current = null
         super.onDestroy()
     }

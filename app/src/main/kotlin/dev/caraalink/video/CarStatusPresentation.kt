@@ -1,5 +1,6 @@
 package dev.caraalink.video
 
+import android.app.Presentation
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -31,9 +32,13 @@ class CarStatusPresentation(
     /** Car apps mode: the phone apps the home screen offers, and what a tap on one does. */
     private val apps: List<CarApp> = emptyList(),
     private val onOpenApp: (CarApp) -> Unit = {},
-) : CarWindow(context, display) {
+) : Presentation(context, display), HostedScreen {
 
     private var dashboard: CarDashboard? = null
+
+    override fun onHostedStart() { dashboard?.start() }
+
+    override fun onHostedStop() { dashboard?.stop() }
 
     override fun onStart() {
         super.onStart()

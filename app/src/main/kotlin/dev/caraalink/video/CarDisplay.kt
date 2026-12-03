@@ -149,7 +149,12 @@ class CarDisplay(
                     val apps = if (appLauncher != null && external != null) CarApps.load(context) else emptyList()
                     CarStatusPresentation(context, display, screen, onOpenAa, apps = apps, onOpenApp = { openApp(it) })
                 }
-            }.also { it.show() }
+            }.also { p ->
+                // Car apps mode: Android won't take our presentations on the helper's display,
+                // so the screen's content goes into our host activity there instead.
+                val host = if (carDisplay == null) CarHostActivity.on(display.displayId) else null
+                if (host != null) host.host(p) else p.show()
+            }
         } catch (e: Exception) {
             logger.log("presentation failed: $e")
             null

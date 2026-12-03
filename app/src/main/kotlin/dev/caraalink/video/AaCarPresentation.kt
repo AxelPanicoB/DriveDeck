@@ -1,6 +1,7 @@
 package dev.caraalink.video
 
 import android.annotation.SuppressLint
+import android.app.Presentation
 import android.content.Context
 import android.graphics.Color
 import android.graphics.SurfaceTexture
@@ -43,7 +44,7 @@ class AaCarPresentation(
     private val heightMargin: Int = 0,
     private val onSurface: (Surface?) -> Unit,
     private val onTouch: (pointers: List<Triple<Int, Int, Int>>, actionIndex: Int, action: Int) -> Unit,
-) : CarWindow(context, display) {
+) : Presentation(context, display) {
 
     private var surface: Surface? = null
     private val touchLogger = dev.caraalink.diagnostics.DiagnosticLogger(context, "aa-touch")
