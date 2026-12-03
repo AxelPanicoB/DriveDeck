@@ -69,12 +69,16 @@ private const val SERVER_POLL_MS = 2_000L
 /** True while the screen is resumed: polls the head unit server every 2 s. */
 @Composable
 fun rememberServerRunning(): Boolean {
+    val context = LocalContext.current
     var running by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
-                running = withContext(Dispatchers.IO) { AndroidAutoServer.isRunning() }
+                // Car apps mode is our own car screen: what it needs running is our helper, not Android Auto.
+                running = withContext(Dispatchers.IO) {
+                    if (AppSettings.carApps(context)) dev.caraalink.shell.CarShell.isRunning(context) else AndroidAutoServer.isRunning()
+                }
                 delay(SERVER_POLL_MS)
             }
         }
@@ -132,6 +136,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
     val connection = rememberConnection()
     val carConnected = connection.phase.isCarConnected()
     val state = homeState(serverRunning, carConnected, connection.wireless)
+    val carApps = AppSettings.carApps(context)
     val searchName = carToRetry(connection, AppSettings.wirelessCar(context))?.name
     val carName = connection.carName ?: searchName ?: stringResource(R.string.state_connected)
     val alert = state == HomeState.NEEDS_TAP || state == HomeState.NOT_FOUND || state == HomeState.WIFI_OFF
@@ -170,7 +175,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             Spacer(Modifier.height(22.dp))
             val title = when (state) {
                 HomeState.READY -> stringResource(R.string.home_ready_title)
-                HomeState.NEEDS_TAP -> stringResource(R.string.home_needs_tap_title)
+                HomeState.NEEDS_TAP -> stringResource(if (carApps) R.string.home_helper_off_title else R.string.home_needs_tap_title)
                 HomeState.CONNECTED -> carName
                 HomeState.SEARCHING, HomeState.CONNECTING -> searchName ?: stringResource(R.string.nearby_your_car)
                 HomeState.NOT_FOUND -> if (connection.wireless == WirelessPhase.FAILED) {
@@ -182,7 +187,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             }
             val body = when (state) {
                 HomeState.READY -> R.string.home_ready_body
-                HomeState.NEEDS_TAP -> R.string.home_needs_tap_body
+                HomeState.NEEDS_TAP -> if (carApps) R.string.home_helper_off_body else R.string.home_needs_tap_body
                 HomeState.CONNECTED -> R.string.home_connected_body
                 HomeState.SEARCHING -> R.string.home_searching_body
                 HomeState.CONNECTING -> R.string.home_connecting_body
@@ -192,7 +197,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             Text(title, style = MaterialTheme.typography.headlineMedium, color = Dash.Text, textAlign = TextAlign.Center)
             Spacer(Modifier.height(6.dp))
             Text(stringResource(body), style = MaterialTheme.typography.bodyLarge, color = Dash.Muted, textAlign = TextAlign.Center)
-            if (state == HomeState.NEEDS_TAP) {
+            if (state == HomeState.NEEDS_TAP && !carApps) {
                 Spacer(Modifier.height(20.dp))
                 MenuHint(stringResource(R.string.menu_start_server))
             }
@@ -203,7 +208,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally)) {
-                Telltale(painterResource(R.drawable.ic_server), stringResource(R.string.tile_server), if (serverRunning) Lamp.ON else Lamp.ALERT)
+                Telltale(painterResource(R.drawable.ic_server), stringResource(if (carApps) R.string.tile_helper else R.string.tile_server), if (serverRunning) Lamp.ON else Lamp.ALERT)
                 val cable = carConnected && connection.link == CarLink.CABLE
                 Telltale(
                     painterResource(if (cable) R.drawable.ic_usb else R.drawable.ic_wifi),
@@ -237,7 +242,7 @@ private fun HomeActions(state: HomeState, connection: ConnectionSnapshot, onOpen
         HomeState.READY -> GlowButton(stringResource(R.string.home_connect_wireless), onOpenNearby)
         HomeState.SEARCHING, HomeState.CONNECTING -> DashLink(stringResource(R.string.home_use_another_car), onOpenNearby)
         HomeState.CONNECTED -> if (connection.link == CarLink.WIRELESS) DashLink(stringResource(R.string.home_disconnect)) { stopLink(context) }
-        HomeState.NEEDS_TAP -> AmberButton(stringResource(R.string.open_aa), { AndroidAutoServer.openSettings(context) })
+        HomeState.NEEDS_TAP -> if (AppSettings.carApps(context)) StartHelperButton() else AmberButton(stringResource(R.string.open_aa), { AndroidAutoServer.openSettings(context) })
         HomeState.NOT_FOUND -> {
             GlowButton(stringResource(R.string.home_try_again), { retryWireless(context, connection) })
             Spacer(Modifier.height(4.dp))
@@ -249,6 +254,26 @@ private fun HomeActions(state: HomeState, connection: ConnectionSnapshot, onOpen
             DashLink(stringResource(R.string.home_try_again)) { retryWireless(context, connection) }
         }
     }
+}
+
+/** Car apps mode: starts our helper through Wireless debugging (needed again after every phone restart). */
+@Composable
+private fun StartHelperButton() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var starting by remember { mutableStateOf(false) }
+    AmberButton(stringResource(if (starting) R.string.settings_car_apps_starting else R.string.settings_car_apps_start), {
+        if (!starting) {
+            starting = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { dev.caraalink.shell.CarShell.start(context) }
+                starting = false
+                val text = if (result.isSuccess) context.getString(R.string.car_apps_started)
+                else context.getString(R.string.car_apps_start_failed, result.exceptionOrNull()?.message ?: "?")
+                Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+            }
+        }
+    })
 }
 
 /** Zips the logs and opens the share sheet, so a tester far away can send them over any chat app. */

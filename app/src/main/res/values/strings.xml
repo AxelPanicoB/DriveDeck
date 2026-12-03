@@ -127,6 +127,9 @@
     <string name="ring_not_found">Not found</string>
     <string name="ring_wifi_off">Wi-Fi off</string>
     <string name="tile_server">Server</string>
+    <string name="tile_helper">Helper</string>
+    <string name="home_helper_off_title">Turn on car apps</string>
+    <string name="home_helper_off_body">The helper is off (it happens after every phone restart). With Wireless debugging on and Wi-Fi connected, tap the button.</string>
     <string name="tile_car">Car</string>
     <string name="tile_link">Link</string>
     <string name="link_wireless_short">Wireless</string>
