@@ -481,18 +481,26 @@ class CarSession(
         if (!dev.caraalink.settings.AppSettings.carApps(context)) return null
         val w = config.encodeWidth
         val h = config.encodeHeight
-        val enc = dev.caraalink.shell.RemoteCarEncoder(
-            context, w, h, CarDisplay.dpiFor(w, h), fps, bitRate, perf, ::onEncodedFrame, logger::log,
-        )
-        return try {
-            enc.start()
-            logger.log("car apps mode: helper display ${enc.display?.displayId} ${w}x$h")
-            enc
-        } catch (e: Exception) {
-            logger.log("car apps mode unavailable, using the normal car screen: ${e.message}")
-            enc.release()
-            null
+        // Right after an update the helper restarts for a few seconds: wait for it rather than fall back to Android Auto.
+        repeat(HELPER_TRIES) { attempt ->
+            val enc = dev.caraalink.shell.RemoteCarEncoder(
+                context, w, h, CarDisplay.dpiFor(w, h), fps, bitRate, perf, ::onEncodedFrame, logger::log,
+            )
+            try {
+                enc.start()
+                logger.log("car apps mode: helper display ${enc.display?.displayId} ${w}x$h")
+                return enc
+            } catch (e: Exception) {
+                enc.release()
+                if (attempt == HELPER_TRIES - 1) {
+                    logger.log("car apps mode unavailable, using the normal car screen: ${e.message}")
+                } else {
+                    logger.log("car apps mode: helper not ready (${e.message}), trying again")
+                    Thread.sleep(1_000)
+                }
+            }
         }
+        return null
     }
 
     override fun onStartVideo(): Boolean {
@@ -633,6 +641,7 @@ class CarSession(
     }
 
     companion object {
+        private const val HELPER_TRIES = 4
         private const val TAG = "CarSession"
         private const val APPSTATUS_BACKGROUND = 0x20030
         private const val MAX_PULL_QUEUE = 2

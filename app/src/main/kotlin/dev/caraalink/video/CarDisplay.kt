@@ -106,7 +106,8 @@ class CarDisplay(
             false
         }
         if (railShown) {
-            launch(app, Rect(h.railWidth, 0, h.width, h.height))
+            // Full screen under the rail: HyperOS minimizes and shuffles app windows, never full-screen apps.
+            launch(app, null)
             return@post
         }
         launch(app, null)
@@ -206,7 +207,7 @@ class CarDisplay(
         presentation = null
         CarHostActivity.on(display.displayId)?.blank()
         covered = true
-        launch(map, Rect(h.railWidth, 0, h.width - h.columnWidth, h.height))
+        launch(map, null)
         return true
     }
 

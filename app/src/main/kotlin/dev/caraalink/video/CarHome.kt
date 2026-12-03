@@ -219,6 +219,9 @@ class CarHome(
         val music = FrameLayout(ui).apply {
             background = round(CARD, 22)
             clipToOutline = true
+            // Anywhere on the card but its buttons opens the music app.
+            isClickable = true
+            setOnClickListener { openMusicApp() }
         }
         musicArt = ImageView(ui).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         music.addView(musicArt, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -337,8 +340,9 @@ class CarHome(
     }
 
     private fun openMusicApp() {
-        val pkg = musicPackage ?: return
-        val app = CarApps.forPackage(context, pkg) ?: return
+        val pkg = musicPackage ?: runCatching { NowPlaying.current(context) }.getOrNull()?.packageName
+            ?: return logger.log("music card: nothing playing, no app to open")
+        val app = CarApps.forPackage(context, pkg) ?: return logger.log("music card: $pkg has no screen to open")
         logger.log("music card: open $pkg")
         onOpenApp(app)
     }

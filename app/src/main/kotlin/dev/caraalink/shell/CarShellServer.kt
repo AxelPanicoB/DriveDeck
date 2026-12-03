@@ -352,17 +352,15 @@ object CarShellServer {
     }
 
     private fun open(displayId: Int, component: String, bounds: IntArray?, retry: Boolean = true, superseded: () -> Boolean) {
-        if (bounds != null) {
-            // One app window at a time: HyperOS shrinks the one underneath to a floating mini window otherwise.
-            val pkg = component.substringBefore('/')
-            tasks(displayId).filter { it.freeform && pkg !in it.packages }.forEach { run(listOf("am", "stack", "remove", it.id)) }
-        }
+        // No floating windows left behind: HyperOS shrinks them to mini windows over whatever comes next.
+        val pkg = component.substringBefore('/')
+        tasks(displayId).filter { it.freeform && pkg !in it.packages }.forEach { run(listOf("am", "stack", "remove", it.id)) }
         val args = mutableListOf("am", "start", "--display", displayId.toString())
-        if (bounds != null) args += listOf("--windowingMode", "5")
+        // Full screen unless asked otherwise: HyperOS leaves full-screen apps alone (Recents on the phone minimizes windows).
+        args += listOf("--windowingMode", if (bounds != null) "5" else "1")
         args += listOf("-f", "0x10200000", "-n", component)
         log("launch $component: ${run(args).lines().lastOrNull().orEmpty()}")
         if (bounds == null) return
-        val pkg = component.substringBefore('/')
         val stuck = place(displayId, pkg, bounds, superseded) ?: return
         // A window HyperOS won't let go of (say one it shrank to a mini window): close it and open the app afresh, once.
         if (!retry || superseded()) return
