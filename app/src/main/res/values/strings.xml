@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">AA Bridge</string>
+    <string name="app_name" translatable="false">DriveDeck</string>
 
     <string name="car_waiting_title">Start Android Auto on your phone</string>
     <string name="car_waiting_body">Open Android Auto, tap ⋮, then Start head unit server.</string>
@@ -31,7 +31,7 @@
     <string name="home_choose_car">Choose another car</string>
     <string name="home_found_nearby">Found %1$s nearby</string>
     <string name="home_wifi_off_title">Turn on Wi-Fi</string>
-    <string name="home_wifi_off_body">AA Bridge needs Wi-Fi on to reach your car. You don\'t have to join a network.</string>
+    <string name="home_wifi_off_body">DriveDeck needs Wi-Fi on to reach your car. You don\'t have to join a network.</string>
     <string name="home_wifi_settings">Wi-Fi settings</string>
     <string name="home_disconnect">Disconnect</string>
     <string name="home_send_logs">Send logs</string>
@@ -59,14 +59,14 @@
     <string name="setup_server_title">Start Android Auto\'s server</string>
     <string name="setup_server_body">Tap ⋮, then Start head unit server.</string>
     <string name="setup_car_title">Connect to your car</string>
-    <string name="setup_car_body">Plug in, then choose AA Bridge and Always. Or connect without a cable.</string>
+    <string name="setup_car_body">Plug in, then choose DriveDeck and Always. Or connect without a cable.</string>
     <string name="nearby_title">Nearby cars</string>
     <string name="nearby_looking">Looking for your car…</string>
     <string name="nearby_tap">Tap to connect</string>
     <string name="nearby_your_car">Your car</string>
     <string name="nearby_hint">Not listed? Make sure the car screen is on and showing the phone-link page.</string>
     <string name="nearby_permission_title">Allow Nearby devices</string>
-    <string name="nearby_permission_body">AA Bridge needs Nearby devices to find your car.</string>
+    <string name="nearby_permission_body">DriveDeck needs Nearby devices to find your car.</string>
     <string name="settings_wireless_car">Wireless car</string>
     <string name="settings_forget">Forget</string>
     <string name="settings_updates">Check for updates</string>
@@ -85,7 +85,7 @@
     <string name="bt_missing_text">The cable only carries the picture. Music and Android Auto sound reach the car over Bluetooth, and it isn\'t connected.</string>
     <string name="bt_open_settings">Bluetooth settings</string>
     <string name="battery_title">Battery saver may stop Android Auto</string>
-    <string name="battery_body_ours">Tap to let AA Bridge run without battery restrictions, so the car link isn\'t cut.</string>
+    <string name="battery_body_ours">Tap to let DriveDeck run without battery restrictions, so the car link isn\'t cut.</string>
     <string name="battery_body_aa">Tap, then set Android Auto\'s Battery to No restrictions, so its head unit server stays on.</string>
     <string name="battery_hint">Battery → No restrictions</string>
     <string name="battery_hide">Hide</string>
@@ -97,18 +97,18 @@
     <string name="dash_bt_off">No Bluetooth audio</string>
     <string name="settings_song">Song name in the car</string>
     <string name="settings_song_on">On</string>
-    <string name="settings_song_off">Off: tap and allow AA Bridge notification access</string>
-    <string name="settings_song_hint">Turn on AA Bridge. It only reads the song title; no notifications are kept.</string>
+    <string name="settings_song_off">Off: tap and allow DriveDeck notification access</string>
+    <string name="settings_song_hint">Turn on DriveDeck. It only reads the song title; no notifications are kept.</string>
     <string name="settings_reconnecting">Reconnecting Android Auto with the new setting…</string>
     <string name="help_blank_q">The car screen shows nothing</string>
     <string name="help_blank_a">Check the USB cable, then make sure Android Auto\'s server is running: open Android Auto, tap ⋮, Start head unit server.</string>
     <string name="help_tap_q">Android Auto needs a tap</string>
     <string name="help_tap_a">Android Auto\'s server stops when your phone restarts. Tap the notification, then ⋮ → Start head unit server.</string>
     <string name="help_ask_q">My phone asks which app to open</string>
-    <string name="help_ask_a">Choose AA Bridge, then Always. It won\'t ask again.</string>
+    <string name="help_ask_a">Choose DriveDeck, then Always. It won\'t ask again.</string>
     <string name="help_setup_again">Run setup again</string>
-    <string name="made_by">Made by Ali Morgan</string>
-    <string name="about_credit">Based on CarAALink by JObersi10</string>
+    <string name="made_by">Based on AA Bridge by Ali Morgan</string>
+    <string name="about_credit">And on CarAALink by JObersi10</string>
     <string name="about_license">Free and open source, GPL-3.0</string>
     <string name="about_source">Source code</string>
     <string name="fgs_channel">Car connection</string>
@@ -118,7 +118,7 @@
     <string name="fgs_stop">Stop</string>
     <string name="fgs_connected_wireless">Connected wirelessly to %1$s</string>
     <string name="fgs_reconnecting_wireless">Reconnecting to %1$s…</string>
-    <string name="wireless_open_to_reconnect">Open AA Bridge to reconnect to %1$s</string>
+    <string name="wireless_open_to_reconnect">Open DriveDeck to reconnect to %1$s</string>
     <string name="ring_ready">Ready</string>
     <string name="ring_searching">Searching</string>
     <string name="ring_connecting">Connecting</string>
@@ -139,11 +139,11 @@
 
     <!-- Support ask: Arabic on every phone, so these have no translations. -->
     <string name="support_if_helped" translatable="false">لو الابلكيشن ساعدك واستفدت بيه</string>
-    <string name="support_popup_body" translatable="false">أنا علي، اللي عامل AA Bridge، وهيفضل مجاني. تقدر تدعمه بتمن فنجان قهوة، مثلاً 50 أو 100 جنيه، أو بأي مبلغ يريحك. ومفيش أي إلزام، ودعوة حلوة منك تفرق معايا زيها زي أي مبلغ.</string>
-    <string name="support_action" translatable="false">ادعم AA Bridge</string>
+    <string name="support_popup_body" translatable="false">أنا علي، اللي عامل DriveDeck، وهيفضل مجاني. تقدر تدعمه بتمن فنجان قهوة، مثلاً 50 أو 100 جنيه، أو بأي مبلغ يريحك. ومفيش أي إلزام، ودعوة حلوة منك تفرق معايا زيها زي أي مبلغ.</string>
+    <string name="support_action" translatable="false">ادعم DriveDeck</string>
     <string name="support_not_now" translatable="false">مش دلوقتي</string>
     <string name="support_already" translatable="false">دعمت قبل كده</string>
-    <string name="support_thanks" translatable="false">شكرًا إنك دعمت AA Bridge.</string>
+    <string name="support_thanks" translatable="false">شكرًا إنك دعمت DriveDeck.</string>
     <string name="support_banner" translatable="false">لو الابلكيشن ساعدك، ادعمه بتمن فنجان قهوة</string>
     <string name="support_instapay" translatable="false">InstaPay (داخل مصر)</string>
     <string name="support_paypal" translatable="false">PayPal (خارج مصر)</string>
@@ -152,7 +152,7 @@
     <string name="car_support_line" translatable="false">ادعمه بتمن فنجان قهوة، مثلاً 50 أو 100 جنيه</string>
     <string name="car_support_open_aa" translatable="false">افتح Android Auto</string>
     <string name="dash_title">My car</string>
-    <string name="dash_photo_hint">Add a photo of your car in AA Bridge settings</string>
+    <string name="dash_photo_hint">Add a photo of your car in DriveDeck settings</string>
     <string name="dash_battery">Phone battery</string>
     <string name="dash_charging">Charging</string>
     <string name="dash_on_battery">On battery</string>
@@ -186,13 +186,13 @@
     <string name="settings_car_apps">Phone apps on the car screen</string>
     <string name="settings_car_apps_body">Maps, YouTube, Uber… open on the car screen while your phone stays free. Beta.</string>
     <string name="settings_car_apps_pair">Pair with Wireless debugging</string>
-    <string name="settings_car_apps_pair_body">Once. Then open Developer options → Wireless debugging → Pair device with pairing code, and type the code in the AA Bridge notification.</string>
+    <string name="settings_car_apps_pair_body">Once. Then open Developer options → Wireless debugging → Pair device with pairing code, and type the code in the DriveDeck notification.</string>
     <string name="settings_car_apps_start">Start car apps</string>
     <string name="settings_car_apps_running">Running until the phone restarts</string>
     <string name="settings_car_apps_stopped">Off. After each restart: Wireless debugging on, Wi-Fi connected, tap here.</string>
     <string name="settings_car_apps_starting">Starting…</string>
     <string name="car_apps_channel">Car apps</string>
-    <string name="car_apps_pair_title">Pairing code for AA Bridge</string>
+    <string name="car_apps_pair_title">Pairing code for DriveDeck</string>
     <string name="car_apps_pair_text">In Wireless debugging tap Pair device with pairing code, then type the 6 digits here.</string>
     <string name="car_apps_pair_action">Type code</string>
     <string name="car_apps_pair_hint">6-digit code</string>
@@ -201,4 +201,48 @@
     <string name="car_apps_pair_failed">Could not pair: %1$s. Try again with a new code.</string>
     <string name="car_apps_started">Car apps are on until the phone restarts.</string>
     <string name="car_apps_start_failed">Could not start: %1$s</string>
+    <string name="dd_setup_title">Welcome to DriveDeck</string>
+    <string name="dd_setup_subtitle">Let\'s get everything ready. Only once, about 5 minutes. Keep the phone on a Wi-Fi network.</string>
+    <string name="dd_setup_perm_title">Allow notifications, location and microphone</string>
+    <string name="dd_setup_perm_body">Notifications tell you what to do. Location gives weather and night mode. The microphone is for voice commands.</string>
+    <string name="dd_setup_battery_title">Remove battery restrictions</string>
+    <string name="dd_setup_battery_body">So Android does not cut the link to the car when the phone screen turns off.</string>
+    <string name="dd_setup_battery_button">Remove restrictions</string>
+    <string name="dd_setup_skip">Skip</string>
+    <string name="dd_setup_dev_title">Turn on Developer options</string>
+    <string name="dd_setup_dev_body">Tap the button and find Build number (Xiaomi: OS version; Samsung: Software information → Build number). Tap it 7 times until it says you are a developer.</string>
+    <string name="dd_setup_dev_button">Open About phone</string>
+    <string name="dd_setup_pair_title">Pair DriveDeck with Wireless debugging</string>
+    <string name="dd_setup_pair_body">1. Tap Pair: Developer options open.\n2. Turn on Wireless debugging and open it.\n3. Tap Pair device with pairing code.\n4. Keep that window open, pull down the notifications and type the 6-digit code into the DriveDeck notification.</string>
+    <string name="dd_setup_pair_button">Pair</string>
+    <string name="dd_setup_start_title">Turn on the helper</string>
+    <string name="dd_setup_start_body">The helper puts your apps on the car screen. After a phone restart it turns on by itself once there is Wi-Fi.</string>
+    <string name="dd_setup_start_hint">Check that Wireless debugging is still on and you are on a Wi-Fi network, then try again.</string>
+    <string name="dd_setup_car_title">Connect your car</string>
+    <string name="dd_setup_car_body">Plug the phone into the car with the USB cable. If it asks which app to open, choose DriveDeck and Always. In a few seconds the map shows on the car screen.</string>
+    <string name="dd_setup_use_aa">My phone is not supported: use Android Auto</string>
+    <string name="dd_home_connecting_body">DriveDeck will appear on your car screen.</string>
+    <string name="dd_home_connected_body">DriveDeck is on your car screen.</string>
+    <string name="dd_home_help">Need help?</string>
+    <string name="dd_help_intro">Answers to the common questions. If nothing works, tap Send logs below.</string>
+    <string name="dd_help_black_q">The car stays black or does not connect</string>
+    <string name="dd_help_black_a">Wait about 20 seconds: DriveDeck retries by itself. If not, unplug and plug the cable in again. Use a data cable, not a charge-only one.</string>
+    <string name="dd_help_helper_q">It says Turn on car apps</string>
+    <string name="dd_help_helper_a">The helper stops when the phone restarts and turns on again by itself once the phone joins a Wi-Fi network. Without Wi-Fi, turn on Wireless debugging while on a network and tap Start car apps in DriveDeck.</string>
+    <string name="dd_help_pair_q">Pairing fails</string>
+    <string name="dd_help_pair_a">Type the code while the code window is still open in Settings; if it closes, the code changes. The phone must be on Wi-Fi. You can pair again in Settings → Pair with Wireless debugging.</string>
+    <string name="dd_help_apps_q">How do I open other apps in the car?</string>
+    <string name="dd_help_apps_a">Tap ▦ on the left bar to open the app drawer and pick one. Tap ⌂ to go back to the map.</string>
+    <string name="dd_help_rail_q">How do I change the apps on the bar?</string>
+    <string name="dd_help_rail_a">In the app drawer, long-press an app to add it to or remove it from the bar. Up to 6 fit.</string>
+    <string name="dd_help_music_q">The music card does not show the song</string>
+    <string name="dd_help_music_a">Turn on Settings → Song name in the car and allow DriveDeck notification access. Tapping the card opens your music app.</string>
+    <string name="dd_help_keyboard_q">How do I type on the car screen?</string>
+    <string name="dd_help_keyboard_a">Tap any text field in an app and the keyboard shows on the car screen.</string>
+    <string name="dd_help_narrow_q">An app looks narrow</string>
+    <string name="dd_help_narrow_a">From Android 14, DriveDeck makes portrait apps fill the screen. On older versions some apps show as a strip.</string>
+    <string name="dd_help_recents_q">Does the map close if I swipe it away in Recents?</string>
+    <string name="dd_help_recents_a">No. Car apps are kept out of the phone Recents so you cannot close them by accident.</string>
+    <string name="dd_help_compat_q">Which phones and cars work?</string>
+    <string name="dd_help_compat_a">Phones with Android 11 or newer (14+ recommended). Cars with a QDLink or CarbitLink head unit over USB. On Android 10, or if your phone is not supported, DriveDeck uses Android Auto.</string>
 </resources>

@@ -12,7 +12,7 @@ import android.service.notification.NotificationListenerService
 import android.view.KeyEvent
 
 /**
- * Exists only so the driver can grant AA Bridge "notification access":
+ * Exists only so the driver can grant DriveDeck "notification access":
  * Android lets an app read and control other apps' media sessions (song
  * title, play/pause) only while it holds that access. No notification is
  * ever read or kept.
@@ -35,7 +35,7 @@ object NowPlaying {
 
     private fun component(context: Context) = ComponentName(context, NowPlayingListener::class.java)
 
-    /** Whether the driver granted notification access (Settings → Notification access → AA Bridge). */
+    /** Whether the driver granted notification access (Settings → Notification access → DriveDeck). */
     fun hasAccess(context: Context): Boolean {
         val enabled = android.provider.Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") ?: return false
         val me = component(context)

@@ -11,7 +11,7 @@ import dev.caraalink.shell.CarShell
 /**
  * Car apps mode: hands the car helper the surface our car screen shows the
  * phone apps in, so it can draw its apps display there. Only for the helper:
- * it must give the token AA Bridge started it with.
+ * it must give the token DriveDeck started it with.
  */
 class CarSurfaceProvider : ContentProvider() {
 

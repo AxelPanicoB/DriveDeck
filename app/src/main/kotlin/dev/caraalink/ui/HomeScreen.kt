@@ -130,7 +130,7 @@ private fun stopLink(context: Context) {
 }
 
 @Composable
-fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupportBanner: Boolean, onOpenSupport: () -> Unit) {
+fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupportBanner: Boolean, onOpenSupport: () -> Unit, onOpenHelp: () -> Unit = {}) {
     val context = LocalContext.current
     val serverRunning = rememberServerRunning()
     val connection = rememberConnection()
@@ -188,9 +188,9 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             val body = when (state) {
                 HomeState.READY -> R.string.home_ready_body
                 HomeState.NEEDS_TAP -> if (carApps) R.string.home_helper_off_body else R.string.home_needs_tap_body
-                HomeState.CONNECTED -> R.string.home_connected_body
+                HomeState.CONNECTED -> if (carApps) R.string.dd_home_connected_body else R.string.home_connected_body
                 HomeState.SEARCHING -> R.string.home_searching_body
-                HomeState.CONNECTING -> R.string.home_connecting_body
+                HomeState.CONNECTING -> if (carApps) R.string.dd_home_connecting_body else R.string.home_connecting_body
                 HomeState.NOT_FOUND -> R.string.home_not_found_body
                 HomeState.WIFI_OFF -> R.string.home_wifi_off_body
             }
@@ -229,6 +229,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             }
             Spacer(Modifier.height(16.dp))
             HomeActions(state, connection, onOpenNearby)
+            DashLink(stringResource(R.string.dd_home_help), onOpenHelp)
             SendLogsLink()
         }
     }

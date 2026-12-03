@@ -31,7 +31,7 @@ import java.security.MessageDigest
  */
 object UpdateChecker {
 
-    private const val OWNER = "alimorgaan"
+    private const val OWNER = "AxelPanicoB"
     private const val REPO = "AA-Bridge"
     private const val CHANNEL_ID = "app_updates"
     private const val NOTIFICATION_ID = 4
@@ -149,7 +149,7 @@ object UpdateChecker {
         dest.delete()
         val request = DownloadManager.Request(Uri.parse(apkUrl))
             .setTitle(title)
-            .setDescription("Descargando actualización de AA Bridge")
+            .setDescription("Descargando actualización de DriveDeck")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationUri(Uri.fromFile(dest))
         val manager = context.getSystemService(DownloadManager::class.java)

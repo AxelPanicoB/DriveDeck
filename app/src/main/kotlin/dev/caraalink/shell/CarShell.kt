@@ -38,7 +38,7 @@ object CarShell {
 
     const val PORT = 47231
     const val PROTOCOL = 4
-    const val PID_FILE = "/data/local/tmp/aabridge_car.pid"
+    const val PID_FILE = "/data/local/tmp/drivedeck_car.pid"
 
     const val OP_START = 1
     const val OP_KEYFRAME = 2
@@ -64,7 +64,7 @@ object CarShell {
     fun startCommand(apk: String, token: String, delaySeconds: Int = 0): String {
         val wait = if (delaySeconds > 0) "sleep $delaySeconds; " else ""
         return "${wait}kill \$(cat $PID_FILE 2>/dev/null) 2>/dev/null; " +
-            "AAB_TOKEN=$token CLASSPATH=$apk nohup setsid app_process /system/bin --nice-name=aabridge_car $SERVER_CLASS " +
+            "AAB_TOKEN=$token CLASSPATH=$apk nohup setsid app_process /system/bin --nice-name=drivedeck_car $SERVER_CLASS " +
             ">/dev/null 2>&1 &"
     }
 
@@ -84,7 +84,7 @@ object CarShell {
 
     // --- helper status ---
 
-    /** Whether the helper is running and answers to our token, restarting it first if AA Bridge was updated since. */
+    /** Whether the helper is running and answers to our token, restarting it first if DriveDeck was updated since. */
     fun isRunning(context: Context): Boolean {
         val c = Client.open(context) ?: return false
         c.close()
@@ -139,7 +139,7 @@ object CarShell {
                 cert = CertificateFactory.getInstance("X.509").generateCertificate(certFile.inputStream())
             } else {
                 val pair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048, SecureRandom()) }.generateKeyPair()
-                val name = X500Name("CN=AA Bridge")
+                val name = X500Name("CN=DriveDeck")
                 val now = System.currentTimeMillis()
                 val holder = JcaX509v3CertificateBuilder(
                     name, BigInteger.valueOf(now), Date(now - 86_400_000L), Date(now + 30L * 365 * 86_400_000L), name, pair.public,
@@ -153,7 +153,7 @@ object CarShell {
 
         override fun getPrivateKey() = key
         override fun getCertificate() = cert
-        override fun getDeviceName() = "AA Bridge"
+        override fun getDeviceName() = "DriveDeck"
     }
 
     /** Finds the port Android is advertising for [service] (pairing or connect) on this phone. */

@@ -23,9 +23,17 @@ fun HelpScreen(onBack: () -> Unit, onRunSetup: () -> Unit) {
     val context = LocalContext.current
     SubScreen(stringResource(R.string.help), onBack) {
         Column(Modifier.padding(horizontal = 16.dp)) {
-            HelpCard(R.string.help_blank_q, R.string.help_blank_a, showMenu = true)
-            HelpCard(R.string.help_tap_q, R.string.help_tap_a, showMenu = true)
-            HelpCard(R.string.help_ask_q, R.string.help_ask_a, showMenu = false)
+            if (AppSettings.carApps(context)) {
+                Text(
+                    stringResource(R.string.dd_help_intro), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 12.dp),
+                )
+                for ((q, a) in DRIVEDECK_HELP) HelpCard(q, a, showMenu = false)
+            } else {
+                HelpCard(R.string.help_blank_q, R.string.help_blank_a, showMenu = true)
+                HelpCard(R.string.help_tap_q, R.string.help_tap_a, showMenu = true)
+                HelpCard(R.string.help_ask_q, R.string.help_ask_a, showMenu = false)
+            }
             Spacer(Modifier.height(8.dp))
             OutlinedButton(
                 onClick = {
@@ -35,10 +43,27 @@ fun HelpScreen(onBack: () -> Unit, onRunSetup: () -> Unit) {
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.help_setup_again)) }
+            Spacer(Modifier.height(4.dp))
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) { SendLogsLink() }
             Spacer(Modifier.height(24.dp))
         }
     }
 }
+
+/** DriveDeck's questions, most common first. */
+private val DRIVEDECK_HELP = listOf(
+    R.string.dd_help_black_q to R.string.dd_help_black_a,
+    R.string.dd_help_helper_q to R.string.dd_help_helper_a,
+    R.string.dd_help_pair_q to R.string.dd_help_pair_a,
+    R.string.dd_help_apps_q to R.string.dd_help_apps_a,
+    R.string.dd_help_rail_q to R.string.dd_help_rail_a,
+    R.string.dd_help_music_q to R.string.dd_help_music_a,
+    R.string.dd_help_keyboard_q to R.string.dd_help_keyboard_a,
+    R.string.dd_help_narrow_q to R.string.dd_help_narrow_a,
+    R.string.dd_help_recents_q to R.string.dd_help_recents_a,
+    R.string.help_ask_q to R.string.help_ask_a,
+    R.string.dd_help_compat_q to R.string.dd_help_compat_a,
+)
 
 @Composable
 private fun HelpCard(question: Int, answer: Int, showMenu: Boolean) {

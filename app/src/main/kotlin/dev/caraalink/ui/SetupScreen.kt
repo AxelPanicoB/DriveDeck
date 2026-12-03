@@ -61,6 +61,7 @@ import dev.caraalink.settings.AppSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 
 private val SETUP_PERMISSIONS = buildList {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
@@ -85,8 +86,149 @@ private fun progress(context: Context, serverRunning: Boolean) = SetupProgress(
     carConnectedOnce = AppSettings.carConnectedOnce(context),
 )
 
+/** DriveDeck mode (Android 11+): its own car screen, so the steps are about our helper, not Android Auto. */
+fun driveDeckSetup(context: Context): Boolean =
+    AppSettings.carApps(context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+
+private fun devOptionsOn(context: Context): Boolean =
+    Settings.Global.getInt(context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+
+private fun batteryFree(context: Context): Boolean =
+    context.getSystemService(android.os.PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) != false
+
+/** DriveDeck's steps, 1..6, or 7 when all are done. A running helper proves the ones before it. */
+private fun driveDeckStep(context: Context, helperRunning: Boolean): Int = when {
+    !permissionsGranted(context) -> 1
+    !batteryFree(context) && !AppSettings.batterySkipped(context) -> 2
+    helperRunning -> if (AppSettings.carConnectedOnce(context)) 7 else 6
+    !devOptionsOn(context) -> 3
+    !dev.caraalink.shell.CarShell.isPaired(context) -> 4
+    else -> 5
+}
+
 @Composable
 fun SetupScreen(onDone: () -> Unit, onOpenNearby: () -> Unit) {
+    val context = LocalContext.current
+    if (driveDeckSetup(context)) DriveDeckSetup(onDone) else AaSetup(onDone, onOpenNearby)
+}
+
+@Composable
+private fun DriveDeckSetup(onDone: () -> Unit) {
+    val context = LocalContext.current
+    var step by remember { mutableIntStateOf(driveDeckStep(context, helperRunning = false)) }
+    var requested by rememberSaveable { mutableStateOf(false) }
+    var starting by remember { mutableStateOf(false) }
+    var startError by remember { mutableStateOf<String?>(null) }
+    var useAa by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+
+    if (useAa) {
+        AaSetup(onDone, onOpenNearby = {})
+        return
+    }
+
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                val running = withContext(Dispatchers.IO) { dev.caraalink.shell.CarShell.isRunning(context) }
+                step = driveDeckStep(context, running)
+                if (step == 7) {
+                    AppSettings.setSetupComplete(context, true)
+                    onDone()
+                    return@repeatOnLifecycle
+                }
+                delay(2_000)
+            }
+        }
+    }
+    val askPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        requested = true
+    }
+    val startHelper = {
+        if (!starting) {
+            starting = true
+            startError = null
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { dev.caraalink.shell.CarShell.start(context) }
+                starting = false
+                if (result.isFailure) startError = context.getString(R.string.car_apps_start_failed, result.exceptionOrNull()?.message ?: "?")
+            }
+        }
+    }
+
+    Surface(Modifier.fillMaxSize().dashGlow(Dash.GlowIdle), color = Color.Transparent, contentColor = Dash.Text) {
+        Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState())) {
+            BrandBar()
+            Column(Modifier.padding(horizontal = 24.dp)) {
+                Text(stringResource(R.string.dd_setup_title), style = MaterialTheme.typography.headlineMedium)
+                Spacer(Modifier.height(4.dp))
+                Text(stringResource(R.string.dd_setup_subtitle), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(20.dp))
+
+                StepCard(1, step, R.string.dd_setup_perm_title, R.string.dd_setup_perm_body) {
+                    GlowButton(stringResource(R.string.setup_perm_button), {
+                        if (requested) {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        } else {
+                            askPermissions.launch(SETUP_PERMISSIONS)
+                        }
+                    })
+                }
+                StepCard(2, step, R.string.dd_setup_battery_title, R.string.dd_setup_battery_body) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        GlowButton(stringResource(R.string.dd_setup_battery_button), {
+                            @android.annotation.SuppressLint("BatteryLife")
+                            val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+                            runCatching { context.startActivity(ask) }
+                                .onFailure { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                        })
+                        TextButton(onClick = {
+                            AppSettings.setBatterySkipped(context)
+                            step = driveDeckStep(context, helperRunning = false)
+                        }) { Text(stringResource(R.string.dd_setup_skip)) }
+                    }
+                }
+                StepCard(3, step, R.string.dd_setup_dev_title, R.string.dd_setup_dev_body) {
+                    GlowButton(stringResource(R.string.dd_setup_dev_button), {
+                        runCatching { context.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) }
+                    })
+                }
+                StepCard(4, step, R.string.dd_setup_pair_title, R.string.dd_setup_pair_body) {
+                    GlowButton(stringResource(R.string.dd_setup_pair_button), { dev.caraalink.shell.CarShellPairing.begin(context) })
+                }
+                StepCard(5, step, R.string.dd_setup_start_title, R.string.dd_setup_start_body) {
+                    Column {
+                        GlowButton(stringResource(if (starting) R.string.settings_car_apps_starting else R.string.settings_car_apps_start), startHelper)
+                        startError?.let {
+                            Spacer(Modifier.height(8.dp))
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            Text(stringResource(R.string.dd_setup_start_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                StepCard(6, step, R.string.dd_setup_car_title, R.string.dd_setup_car_body, action = null)
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        TextButton(onClick = {
+                            AppSettings.setCarApps(context, false)
+                            useAa = true
+                        }) { Text(stringResource(R.string.dd_setup_use_aa)) }
+                        SendLogsLink()
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+/** The Android Auto steps: phones older than Android 11, or drivers who chose Android Auto. */
+@Composable
+private fun AaSetup(onDone: () -> Unit, onOpenNearby: () -> Unit) {
     val context = LocalContext.current
     var step by remember { mutableIntStateOf(progress(context, serverRunning = false).currentStep()) }
     var requested by rememberSaveable { mutableStateOf(false) }

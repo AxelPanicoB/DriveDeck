@@ -25,6 +25,8 @@ object AppSettings {
     fun setSetupComplete(context: Context, value: Boolean) = prefs(context).edit().putBoolean("setup_complete", value).apply()
     fun devModeConfirmed(context: Context): Boolean = prefs(context).getBoolean("dev_mode_confirmed", false)
     fun setDevModeConfirmed(context: Context, value: Boolean) = prefs(context).edit().putBoolean("dev_mode_confirmed", value).apply()
+    fun batterySkipped(context: Context): Boolean = prefs(context).getBoolean("battery_skipped", false)
+    fun setBatterySkipped(context: Context) = prefs(context).edit().putBoolean("battery_skipped", true).apply()
     fun carConnectedOnce(context: Context): Boolean = prefs(context).getBoolean("car_connected_once", false)
     fun setCarConnectedOnce(context: Context) = prefs(context).edit().putBoolean("car_connected_once", true).apply()
 
@@ -145,7 +147,8 @@ object AppSettings {
         prefs(context).edit().putBoolean("dash_weather", on).apply()
 
     /** Car apps mode: phone apps open on the car screen through the Wireless debugging helper. */
-    fun carApps(context: Context): Boolean = prefs(context).getBoolean("car_apps", false)
+    fun carApps(context: Context): Boolean =
+        prefs(context).getBoolean("car_apps", android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R)
 
     fun setCarApps(context: Context, on: Boolean) =
         prefs(context).edit().putBoolean("car_apps", on).apply()

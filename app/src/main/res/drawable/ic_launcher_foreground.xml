@@ -4,17 +4,13 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- The bridge mark from docs/logo.svg, centred in the adaptive-icon safe zone. -->
-    <group
-        android:scaleX="0.45"
-        android:scaleY="0.45"
-        android:translateX="12.6"
-        android:translateY="19.15">
-        <path
-            android:pathData="M32,102 H152 M44,102 Q92,4 140,102 M68,102 V65 M92,102 V53 M116,102 V65"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="12"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round" />
-    </group>
+    <!-- DriveDeck: a wide car screen with a navigation arrow, inside the adaptive-icon safe zone. -->
+    <path
+        android:pathData="M32,37 H76 A6,6 0 0 1 82,43 V65 A6,6 0 0 1 76,71 H32 A6,6 0 0 1 26,65 V43 A6,6 0 0 1 32,37 Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="5"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M54,43 L63,64 L54,59 L45,64 Z"
+        android:fillColor="#FFFFFFFF" />
 </vector>

@@ -26,17 +26,17 @@ import java.net.Socket
 import java.util.concurrent.CountDownLatch
 
 /**
- * The car display helper. AA Bridge starts it once per phone boot through
+ * The car display helper. DriveDeck starts it once per phone boot through
  * Wireless debugging, so it runs as the `shell` user (like `adb shell`), and
  * it keeps running without Wi-Fi until the phone restarts.
  *
  * As shell it may do what a normal app may not: make a trusted car-sized
  * display that other apps (Maps, YouTube...) can open on, and pass the car's
  * touches to them. It encodes that display to H.264 itself and sends the
- * stream to AA Bridge, which forwards it to the car as before.
+ * stream to DriveDeck, which forwards it to the car as before.
  *
- * Only AA Bridge can talk to it: it listens on 127.0.0.1 and wants the token
- * AA Bridge gave it at start (in its environment, which other apps can't read).
+ * Only DriveDeck can talk to it: it listens on 127.0.0.1 and wants the token
+ * DriveDeck gave it at start (in its environment, which other apps can't read).
  */
 object CarShellServer {
 
@@ -45,11 +45,11 @@ object CarShellServer {
     private lateinit var displays: DisplayManager
 
     private var display: VirtualDisplay? = null
-    /** Phone apps open on this second display; AA Bridge draws it on the car screen next to its rail. */
+    /** Phone apps open on this second display; DriveDeck draws it on the car screen next to its rail. */
     private var appsDisplay: VirtualDisplay? = null
-    /** Where the apps display sits on the car screen; null while AA Bridge shows something else. */
+    /** Where the apps display sits on the car screen; null while DriveDeck shows something else. */
     @Volatile private var appsArea: android.graphics.Rect? = null
-    /** False while AA Bridge covers the apps area (its app drawer): touches there are for AA Bridge then. */
+    /** False while DriveDeck covers the apps area (its app drawer): touches there are for DriveDeck then. */
     @Volatile private var appsTouch = true
     private var carDpi = 160
     private var encoder: CarVideoEncoder? = null
@@ -70,11 +70,11 @@ object CarShellServer {
             return
         }
         runCatching { File(CarShell.PID_FILE).writeText(android.os.Process.myPid().toString()) }
-        // Lets AA Bridge float the Home/Back pill over phone apps on the car display.
+        // Lets DriveDeck float the Home/Back pill over phone apps on the car display.
         runCatching {
             ProcessBuilder("appops", "set", dev.caraalink.BuildConfig.APPLICATION_ID, "SYSTEM_ALERT_WINDOW", "allow").start().waitFor()
         }
-        // Lets AA Bridge turn Wireless debugging on by itself after a phone restart, to start us again.
+        // Lets DriveDeck turn Wireless debugging on by itself after a phone restart, to start us again.
         runCatching {
             ProcessBuilder("pm", "grant", dev.caraalink.BuildConfig.APPLICATION_ID, "android.permission.WRITE_SECURE_SETTINGS").start().waitFor()
         }
@@ -328,7 +328,7 @@ object CarShellServer {
     /** Opens [component] on the car display; with [bounds] (l, t, r, b) as a window there instead of full screen. */
     private fun launch(component: String, bounds: IntArray? = null) {
         val car = display?.display?.displayId ?: return
-        // Phone apps go on the apps display while AA Bridge shows it; AA Bridge's own screens stay on the car display.
+        // Phone apps go on the apps display while DriveDeck shows it; DriveDeck's own screens stay on the car display.
         val ours = component.startsWith(dev.caraalink.BuildConfig.APPLICATION_ID + "/")
         val id = (if (!ours && appsArea != null) appsDisplay?.display?.displayId else null) ?: car
         val mine = launches.incrementAndGet()
@@ -506,7 +506,7 @@ object CarShellServer {
         text.trim()
     }.getOrElse { it.toString() }
 
-    /** AA Bridge was updated: start again from its new APK and step aside. */
+    /** DriveDeck was updated: start again from its new APK and step aside. */
     private fun restart(apk: String) {
         val cmd = CarShell.startCommand(apk, token, delaySeconds = 1)
         runCatching { ProcessBuilder("sh", "-c", cmd).start() }
@@ -515,14 +515,14 @@ object CarShellServer {
 
     // --- the apps display ---
 
-    /** Puts the apps display at ([x], [y]) [w]x[h] on the car screen, drawing into AA Bridge's surface there; [w] 0 hides it. */
+    /** Puts the apps display at ([x], [y]) [w]x[h] on the car screen, drawing into DriveDeck's surface there; [w] 0 hides it. */
     private fun setAppsArea(x: Int, y: Int, w: Int, h: Int) {
         if (w <= 0 || h <= 0) {
             appsArea = null
             appsDisplay?.surface = null
             return
         }
-        val surface = appsSurface() ?: return log("apps area: AA Bridge gave no surface")
+        val surface = appsSurface() ?: return log("apps area: DriveDeck gave no surface")
         val vd = appsDisplay
         if (vd == null) {
             appsDisplay = createDisplay(APPS_DISPLAY_NAME, w, h, carDpi, surface)
@@ -547,14 +547,14 @@ object CarShellServer {
         }.onFailure { log("keyboard on apps display refused: ${it.cause ?: it}") }
     }
 
-    /** Asks AA Bridge (through its token-guarded provider) for the surface its car screen shows the apps in. */
+    /** Asks DriveDeck (through its token-guarded provider) for the surface its car screen shows the apps in. */
     @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
     private fun appsSurface(): android.view.Surface? = runCatching {
         val authority = dev.caraalink.BuildConfig.APPLICATION_ID + ".carsurface"
         val am = Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null)!!
         val binder = android.os.Binder()
         val get = am.javaClass.methods.first { it.name == "getContentProviderExternal" && it.parameterTypes.size == 4 }
-        val holder = get.invoke(am, authority, 0, binder, "aabridge") ?: error("provider not found")
+        val holder = get.invoke(am, authority, 0, binder, "drivedeck") ?: error("provider not found")
         try {
             val provider = holder.javaClass.getField("provider").get(holder)!!
             val call = provider.javaClass.methods.first {
@@ -589,8 +589,8 @@ object CarShellServer {
         return ctor.newInstance(shell)
     }
 
-    private const val DISPLAY_NAME = "AA Bridge car"
-    private const val APPS_DISPLAY_NAME = "AA Bridge apps"
+    private const val DISPLAY_NAME = "DriveDeck car"
+    private const val APPS_DISPLAY_NAME = "DriveDeck apps"
     private const val KEEP_DISPLAY_MS = 30_000L
     private const val XIAOMI_FREEFORM_SCALE = 0.7f
     private const val WATCH_MS = 2_000L

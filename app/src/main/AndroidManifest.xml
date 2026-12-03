@@ -122,7 +122,7 @@
             android:name=".video.CarHostActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:taskAffinity="io.github.alimorgaan.aabridge.car"
+            android:taskAffinity="${applicationId}.car"
             android:excludeFromRecents="true"
             android:noHistory="false"
             android:resizeableActivity="true"
