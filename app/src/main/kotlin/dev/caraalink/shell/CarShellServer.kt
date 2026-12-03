@@ -398,7 +398,9 @@ object CarShellServer {
         val args = mutableListOf("am", "start", "--display", displayId.toString())
         // Full screen unless asked otherwise: HyperOS leaves full-screen apps alone (Recents on the phone minimizes windows).
         args += listOf("--windowingMode", if (bounds != null) "5" else "1")
-        args += listOf("-f", "0x10200000", "-n", component)
+        // NEW_TASK | RESET_TASK_IF_NEEDED | EXCLUDE_FROM_RECENTS: car apps stay out of the phone's Recents,
+        // where swiping one away would close it on the car too.
+        args += listOf("-f", "0x10a00000", "-n", component)
         log("launch $component: ${run(args).lines().lastOrNull().orEmpty()}")
         if (bounds == null) return
         val stuck = place(displayId, pkg, bounds, superseded) ?: return
