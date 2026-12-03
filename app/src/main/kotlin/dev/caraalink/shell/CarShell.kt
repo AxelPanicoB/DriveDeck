@@ -244,15 +244,23 @@ object CarShell {
         @Volatile var closed = false
             private set
 
+        /** Writes happen here: callers include the main thread, where Android forbids sockets. In order. */
+        private val sender = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "car-shell-send").apply { isDaemon = true }
+        }
+
         private fun send(write: (DataOutputStream) -> Unit) {
             if (closed) return
-            try {
-                synchronized(output) {
-                    write(output)
-                    output.flush()
+            runCatching {
+                sender.execute {
+                    try {
+                        write(output)
+                        output.flush()
+                    } catch (_: Exception) {
+                        closed = true
+                        runCatching { socket.close() }
+                    }
                 }
-            } catch (_: Exception) {
-                close()
             }
         }
 
@@ -290,9 +298,13 @@ object CarShell {
             }
         }
 
+        /** Closes once what was already sent (say a final stop) has gone out. */
         fun close() {
+            if (closed) return
             closed = true
-            runCatching { socket.close() }
+            runCatching { sender.execute { runCatching { socket.close() } } }
+                .onFailure { runCatching { socket.close() } }
+            sender.shutdown()
         }
     }
 }
