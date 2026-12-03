@@ -396,7 +396,9 @@ object CarShellServer {
         val pkg = component.substringBefore('/')
         // Phone-only portrait apps (Uber, DiDi...) would sit in a narrow strip: let them take the car's landscape shape.
         if (pkg != dev.caraalink.BuildConfig.APPLICATION_ID && landscapeOk.add(pkg)) {
-            run(listOf("am", "compat", "enable", "OVERRIDE_ANY_ORIENTATION_TO_USER", pkg))
+            // --no-kill: by default this closes the app, which stopped the music when Spotify opened.
+            // Without it the change shows the next time the app starts afresh.
+            run(listOf("am", "compat", "enable", "--no-kill", "OVERRIDE_ANY_ORIENTATION_TO_USER", pkg))
         }
         tasks(displayId).filter { it.freeform && pkg !in it.packages }.forEach { run(listOf("am", "stack", "remove", it.id)) }
         val args = mutableListOf("am", "start", "--display", displayId.toString())
