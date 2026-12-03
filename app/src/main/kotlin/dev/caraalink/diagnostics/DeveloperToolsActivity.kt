@@ -64,8 +64,19 @@ class DeveloperToolsActivity : Activity() {
             Toast.makeText(this, "Support asks reset", Toast.LENGTH_SHORT).show()
         })
         root.addView(button("Guardar vista del tablero del carro") {
-            saveCarSupportPage(1760, 720, egypt = false, dev.caraalink.video.CarScreen.CLOSED) {
-                saveCarSupportPage(1760, 720, egypt = false, dev.caraalink.video.CarScreen.WAITING) }
+            // One capture per theme, then the waiting screen; the driver's theme is put back at the end.
+            val chosen = dev.caraalink.settings.AppSettings.dashTheme(this)
+            val themes = dev.caraalink.settings.AppSettings.DashTheme.values().filter { it != dev.caraalink.settings.AppSettings.DashTheme.AUTO }
+            fun next(i: Int) {
+                if (i < themes.size) {
+                    dev.caraalink.settings.AppSettings.setDashTheme(this, themes[i])
+                    saveCarSupportPage(1760, 720, egypt = false, dev.caraalink.video.CarScreen.CLOSED, tag = themes[i].key) { next(i + 1) }
+                } else {
+                    dev.caraalink.settings.AppSettings.setDashTheme(this, chosen)
+                    saveCarSupportPage(1760, 720, egypt = false, dev.caraalink.video.CarScreen.WAITING)
+                }
+            }
+            next(0)
         })
 
         setContentView(
@@ -83,7 +94,7 @@ class DeveloperToolsActivity : Activity() {
     }
 
     /** Renders the car page the way the car gets it (a private virtual display) and saves it to Downloads as a PNG. */
-    private fun saveCarSupportPage(w: Int, h: Int, egypt: Boolean, screen: dev.caraalink.video.CarScreen = dev.caraalink.video.CarScreen.SUPPORT, then: () -> Unit = {}) {
+    private fun saveCarSupportPage(w: Int, h: Int, egypt: Boolean, screen: dev.caraalink.video.CarScreen = dev.caraalink.video.CarScreen.SUPPORT, tag: String = "", then: () -> Unit = {}) {
         val reader = android.media.ImageReader.newInstance(w, h, android.graphics.PixelFormat.RGBA_8888, 2)
         val dpi = (minOf(w, h) / 720f * 213).toInt()
         val virtual = getSystemService(android.hardware.display.DisplayManager::class.java)
@@ -95,7 +106,7 @@ class DeveloperToolsActivity : Activity() {
                 val plane = image.planes[0]
                 val padded = android.graphics.Bitmap.createBitmap(plane.rowStride / plane.pixelStride, h, android.graphics.Bitmap.Config.ARGB_8888)
                 padded.copyPixelsFromBuffer(plane.buffer)
-                savePng(android.graphics.Bitmap.createBitmap(padded, 0, 0, w, h), "AABridge-car-${screen.name.lowercase()}-${w}x$h-${System.currentTimeMillis()}.png")
+                savePng(android.graphics.Bitmap.createBitmap(padded, 0, 0, w, h), "AABridge-car-${screen.name.lowercase()}$tag-${w}x$h-${System.currentTimeMillis()}.png")
             }
             page.dismiss()
             virtual.release()

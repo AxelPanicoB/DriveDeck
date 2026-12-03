@@ -2,22 +2,29 @@ package dev.caraalink.service
 
 import android.content.ComponentName
 import android.content.Context
+import android.media.AudioManager
 import android.media.MediaMetadata
+import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
+import android.view.KeyEvent
 
 /**
  * Exists only so the driver can grant AA Bridge "notification access":
- * Android lets an app read other apps' media sessions (song title, artist)
- * only while it holds that access. No notification is ever read or kept.
+ * Android lets an app read and control other apps' media sessions (song
+ * title, play/pause) only while it holds that access. No notification is
+ * ever read or kept.
  */
 class NowPlayingListener : NotificationListenerService()
 
-/** The song playing on the phone, for the car dashboard. */
+/** The song playing on the phone, and its buttons, for the car dashboard. */
 object NowPlaying {
 
     data class Track(val title: String, val artist: String?, val playing: Boolean)
+
+    enum class Button { PREVIOUS, PLAY_PAUSE, NEXT }
 
     private fun component(context: Context) = ComponentName(context, NowPlayingListener::class.java)
 
@@ -28,19 +35,57 @@ object NowPlaying {
         return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
     }
 
-    /** The playing session's track, else the first one that has a title; null without access. */
-    fun current(context: Context): Track? {
+    private fun playing(c: MediaController) = c.playbackState?.state.let {
+        it == PlaybackState.STATE_PLAYING || it == PlaybackState.STATE_BUFFERING
+    }
+
+    private fun title(c: MediaController) = c.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() }
+
+    /** The playing session, else the first one with a song; null without access. */
+    private fun controller(context: Context): MediaController? {
         if (!hasAccess(context)) return null
         val sessions = runCatching {
             context.getSystemService(MediaSessionManager::class.java)?.getActiveSessions(component(context))
         }.getOrNull() ?: return null
-        val tracks = sessions.mapNotNull { controller ->
-            val meta = controller.metadata ?: return@mapNotNull null
-            val title = meta.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val artist = (meta.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: meta.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST))
-                ?.takeIf { it.isNotBlank() }
-            Track(title, artist, controller.playbackState?.state == PlaybackState.STATE_PLAYING)
+        return sessions.firstOrNull { playing(it) && title(it) != null }
+            ?: sessions.firstOrNull { title(it) != null }
+            ?: sessions.firstOrNull()
+    }
+
+    fun current(context: Context): Track? {
+        val c = controller(context) ?: return null
+        val title = title(c) ?: return null
+        val meta = c.metadata
+        val artist = (meta?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST))
+            ?.takeIf { it.isNotBlank() }
+        return Track(title, artist, playing(c))
+    }
+
+    /**
+     * Presses a media button. With notification access it talks to the
+     * player's own session (what Spotify actually obeys); without it, a
+     * media key event goes to whichever app Android picks. Returns how.
+     */
+    fun press(context: Context, button: Button): String {
+        val c = controller(context)
+        if (c != null) {
+            val t = c.transportControls
+            when (button) {
+                Button.PREVIOUS -> t.skipToPrevious()
+                Button.NEXT -> t.skipToNext()
+                Button.PLAY_PAUSE -> if (playing(c)) t.pause() else t.play()
+            }
+            return "session ${c.packageName}"
         }
-        return tracks.firstOrNull { it.playing } ?: tracks.firstOrNull()
+        val code = when (button) {
+            Button.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            Button.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
+            Button.PLAY_PAUSE -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+        }
+        val audio = context.getSystemService(AudioManager::class.java) ?: return "no audio service"
+        val now = SystemClock.uptimeMillis()
+        audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0))
+        audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0))
+        return "media key (no notification access)"
     }
 }

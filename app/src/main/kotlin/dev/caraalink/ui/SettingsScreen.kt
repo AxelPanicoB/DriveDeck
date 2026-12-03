@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
@@ -82,6 +83,7 @@ fun SettingsScreen(onBack: () -> Unit, onHelp: () -> Unit, onAbout: () -> Unit, 
     SubScreen(stringResource(R.string.settings), onBack) {
         WirelessCarRow()
         VideoGroup()
+        CarHomeGroup()
         DashGroup {
             SettingsRow(rememberVectorPainter(Icons.Rounded.Refresh), stringResource(R.string.settings_updates)) {
                 UpdateChecker.checkNow(context, manual = true)
@@ -204,6 +206,129 @@ private fun VideoGroup() {
         )
     }
 }
+
+/** The car's home screen: colour theme, the driver's car photo, weather on/off. */
+@Composable
+private fun CarHomeGroup() {
+    val context = LocalContext.current
+    var theme by remember { mutableStateOf(AppSettings.dashTheme(context)) }
+    var hasPhoto by remember { mutableStateOf(AppSettings.carPhoto(context).exists()) }
+    var weather by remember { mutableStateOf(AppSettings.dashWeather(context)) }
+    var pickingTheme by remember { mutableStateOf(false) }
+    var photoMenu by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val pickPhoto = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) scope.launch {
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { saveCarPhoto(context, uri) }
+            hasPhoto = AppSettings.carPhoto(context).exists()
+            if (ok) android.widget.Toast.makeText(context, R.string.settings_car_photo_saved, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+    fun choosePhoto() = pickPhoto.launch(
+        androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly),
+    )
+    val themeLabels = mapOf(
+        AppSettings.DashTheme.AUTO to stringResource(R.string.theme_auto),
+        AppSettings.DashTheme.NIGHT to stringResource(R.string.theme_night),
+        AppSettings.DashTheme.SKY to stringResource(R.string.theme_sky),
+        AppSettings.DashTheme.MINT to stringResource(R.string.theme_mint),
+        AppSettings.DashTheme.GALAXY to stringResource(R.string.theme_galaxy),
+    )
+    Text(
+        stringResource(R.string.settings_dash).uppercase(), color = Dash.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 28.dp, top = 12.dp, bottom = 2.dp),
+    )
+    DashGroup {
+        SettingsRow(painterResource(R.drawable.ic_tune), stringResource(R.string.settings_dash_theme), supporting = themeLabels[theme]) {
+            pickingTheme = true
+        }
+        SettingsRow(
+            painterResource(R.drawable.ic_car), stringResource(R.string.settings_car_photo),
+            supporting = stringResource(if (hasPhoto) R.string.settings_car_photo_set else R.string.settings_car_photo_none),
+        ) { if (hasPhoto) photoMenu = true else choosePhoto() }
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            headlineContent = { Text(stringResource(R.string.settings_weather), style = MaterialTheme.typography.bodyLarge) },
+            supportingContent = { Text(stringResource(R.string.settings_weather_body), color = Dash.Muted) },
+            leadingContent = { Icon(rememberVectorPainter(Icons.Rounded.Info), contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            trailingContent = {
+                Switch(checked = weather, onCheckedChange = {
+                    weather = it
+                    AppSettings.setDashWeather(context, it)
+                })
+            },
+        )
+    }
+    if (pickingTheme) {
+        AlertDialog(
+            onDismissRequest = { pickingTheme = false },
+            title = { Text(stringResource(R.string.settings_dash_theme)) },
+            text = {
+                Column {
+                    AppSettings.DashTheme.values().forEach { option ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                pickingTheme = false
+                                theme = option
+                                AppSettings.setDashTheme(context, option)
+                            }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = option == theme, onClick = null)
+                            Spacer(Modifier.width(12.dp))
+                            Text(themeLabels.getValue(option))
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { pickingTheme = false }) { Text(stringResource(android.R.string.cancel)) } },
+        )
+    }
+    if (photoMenu) {
+        AlertDialog(
+            onDismissRequest = { photoMenu = false },
+            title = { Text(stringResource(R.string.settings_car_photo)) },
+            confirmButton = {
+                TextButton(onClick = { photoMenu = false; choosePhoto() }) { Text(stringResource(R.string.settings_car_photo_change)) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    photoMenu = false
+                    AppSettings.carPhoto(context).delete()
+                    hasPhoto = false
+                }) { Text(stringResource(R.string.settings_car_photo_remove)) }
+            },
+        )
+    }
+}
+
+/** Copies the picked photo in, upright and no wider than the car screen needs. */
+private fun saveCarPhoto(context: android.content.Context, uri: android.net.Uri): Boolean = runCatching {
+    val resolver = context.contentResolver
+    val rotation = resolver.openInputStream(uri)?.use {
+        when (android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
+            android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+    } ?: 0f
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1400) sample *= 2
+    val raw = resolver.openInputStream(uri)?.use {
+        android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+    } ?: return@runCatching false
+    val upright = if (rotation == 0f) raw else android.graphics.Bitmap.createBitmap(
+        raw, 0, 0, raw.width, raw.height, android.graphics.Matrix().apply { postRotate(rotation) }, true,
+    )
+    AppSettings.carPhoto(context).outputStream().use { upright.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+    true
+}.getOrDefault(false)
 
 /** A dashboard tile holding a few rows. */
 @Composable

@@ -145,4 +145,34 @@
     <string name="support_in_egypt" translatable="false">في مصر؟</string>
     <string name="car_support_line" translatable="false">ادعمه بتمن فنجان قهوة، مثلاً 50 أو 100 جنيه</string>
     <string name="car_support_open_aa" translatable="false">افتح Android Auto</string>
+    <string name="dash_title">My car</string>
+    <string name="dash_photo_hint">Add a photo of your car in AA Bridge settings</string>
+    <string name="dash_battery">Phone battery</string>
+    <string name="dash_charging">Charging</string>
+    <string name="dash_on_battery">On battery</string>
+    <string name="weather_clear">Clear</string>
+    <string name="weather_partly">Partly cloudy</string>
+    <string name="weather_cloudy">Cloudy</string>
+    <string name="weather_fog">Fog</string>
+    <string name="weather_drizzle">Drizzle</string>
+    <string name="weather_rain">Rain</string>
+    <string name="weather_snow">Snow</string>
+    <string name="weather_storm">Storm</string>
+    <string name="weather_loading">Weather…</string>
+    <string name="weather_off">Weather off</string>
+    <string name="settings_dash">Car home screen</string>
+    <string name="settings_dash_theme">Theme</string>
+    <string name="theme_auto">Automatic (light by day, dark at night)</string>
+    <string name="theme_night">Night</string>
+    <string name="theme_sky">Sky</string>
+    <string name="theme_mint">Mint</string>
+    <string name="theme_galaxy">Galaxy</string>
+    <string name="settings_car_photo">Photo of your car</string>
+    <string name="settings_car_photo_set">Set — tap to change</string>
+    <string name="settings_car_photo_none">None — tap to choose one</string>
+    <string name="settings_car_photo_remove">Remove photo</string>
+    <string name="settings_car_photo_change">Change photo</string>
+    <string name="settings_car_photo_saved">Photo saved; it shows the next time the car screen changes</string>
+    <string name="settings_weather">Weather</string>
+    <string name="settings_weather_body">From Open-Meteo, using your approximate location (about 1 km)</string>
 </resources>

@@ -126,6 +126,24 @@ object AppSettings {
     fun setPerformanceMode(context: Context, on: Boolean) =
         prefs(context).edit().putBoolean("performance_mode", on).apply()
 
+    /** Look of the car's home screen. AUTO = Sky by day, Night after dark. */
+    enum class DashTheme(val key: String) { AUTO("auto"), NIGHT("night"), SKY("sky"), MINT("mint"), GALAXY("galaxy") }
+
+    fun dashTheme(context: Context): DashTheme =
+        prefs(context).getString("dash_theme", null).let { k -> DashTheme.values().firstOrNull { it.key == k } } ?: DashTheme.AUTO
+
+    fun setDashTheme(context: Context, theme: DashTheme) =
+        prefs(context).edit().putString("dash_theme", theme.key).apply()
+
+    /** The driver's own photo of their car, shown on the car's home screen. */
+    fun carPhoto(context: Context): java.io.File = java.io.File(context.filesDir, "car_photo.jpg")
+
+    /** Weather on the car's home screen: sends a rounded location (~1 km) to Open-Meteo. */
+    fun dashWeather(context: Context): Boolean = prefs(context).getBoolean("dash_weather", true)
+
+    fun setDashWeather(context: Context, on: Boolean) =
+        prefs(context).edit().putBoolean("dash_weather", on).apply()
+
     /** True if the auto-DPI formula is in use; false means a manual value was set. */
     fun videoDpiAuto(context: Context): Boolean = prefs(context).getBoolean("video_dpi_auto", true)
 
