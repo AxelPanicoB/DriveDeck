@@ -88,6 +88,12 @@
     <string name="battery_body_ours">Tap to let AA Bridge run without battery restrictions, so the car link isn\'t cut.</string>
     <string name="battery_body_aa">Tap, then set Android Auto\'s Battery to No restrictions, so its head unit server stays on.</string>
     <string name="battery_hint">Battery → No restrictions</string>
+    <string name="dash_kmh">km/h</string>
+    <string name="dash_music">Music</string>
+    <string name="dash_playing">Playing</string>
+    <string name="dash_paused">Paused</string>
+    <string name="dash_bt_on">Bluetooth audio ✓</string>
+    <string name="dash_bt_off">No Bluetooth audio</string>
     <string name="settings_reconnecting">Reconnecting Android Auto with the new setting…</string>
     <string name="help_blank_q">The car screen shows nothing</string>
     <string name="help_blank_a">Check the USB cable, then make sure Android Auto\'s server is running: open Android Auto, tap ⋮, Start head unit server.</string>

@@ -31,10 +31,36 @@ class CarStatusPresentation(
     private val egypt: Boolean = dev.caraalink.support.SupportAsk.inEgypt(context),
 ) : Presentation(context, display) {
 
+    private var dashboard: CarDashboard? = null
+
+    override fun onStart() {
+        super.onStart()
+        dashboard?.start()
+    }
+
+    override fun onStop() {
+        dashboard?.stop()
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (screen == CarScreen.SUPPORT) {
             setContentView(supportPage())
+            return
+        }
+        // Everything but the brief "starting" spinner is the car's home screen.
+        if (screen != CarScreen.STARTING) {
+            val board = when (screen) {
+                CarScreen.WAITING -> CarDashboard(context, R.string.car_waiting_title to R.string.car_waiting_body, menuHint(R.string.menu_start_server), null)
+                CarScreen.NOT_RESPONDING -> CarDashboard(
+                    context, R.string.car_not_responding_title to R.string.car_not_responding_body,
+                    menuHint(R.string.menu_stop_server, R.string.menu_start_server), null,
+                )
+                else -> CarDashboard(context, null, null, onOpenAa)
+            }
+            dashboard = board
+            setContentView(board.build())
             return
         }
         val column = LinearLayout(context).apply {

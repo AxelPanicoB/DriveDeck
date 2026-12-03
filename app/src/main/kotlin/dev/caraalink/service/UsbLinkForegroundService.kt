@@ -327,20 +327,36 @@ class UsbLinkForegroundService : Service() {
         val notification = buildNotification(ConnectionStateHolder.snapshot)
         val micGranted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
         // Wi-Fi Direct scans count as location access up to Android 12, so a reconnect mid-drive needs this type.
-        val location = if (wireless && needsLocationForWifiDirect() && hasFineLocation()) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
+        val wifiDirect = wireless && needsLocationForWifiDirect() && hasFineLocation()
+        // The car dashboard's GPS speed also needs location while the phone sits in a pocket;
+        // optional, so a refused location type falls back to the start without it.
+        val locationTypes = buildList {
+            if (hasFineLocation()) add(ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            if (!wifiDirect) add(0)
+        }.ifEmpty { listOf(0) }
         // The microphone type only exists from Android 11; on 10 it's an undeclared type and throws.
         if (micGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            try {
-                startForeground(NOTIFICATION_ID, notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or location)
-                phoneLog.log("service started with microphone")
-                return
-            } catch (e: SecurityException) {
-                Log.w(TAG, "startForeground with microphone refused -- retrying connectedDevice only", e)
+            for (location in locationTypes) {
+                try {
+                    startForeground(NOTIFICATION_ID, notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or location)
+                    phoneLog.log("service started with microphone (location=${location != 0})")
+                    return
+                } catch (e: SecurityException) {
+                    Log.w(TAG, "startForeground with microphone (location=${location != 0}) refused", e)
+                }
             }
         }
         phoneLog.log("service started without microphone (permission=$micGranted)")
-        startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or location)
+        for ((i, location) in locationTypes.withIndex()) {
+            try {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or location)
+                return
+            } catch (e: SecurityException) {
+                if (i == locationTypes.lastIndex) throw e
+                Log.w(TAG, "startForeground with location refused -- retrying without", e)
+            }
+        }
     }
 
     private fun needsLocationForWifiDirect() = Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2
