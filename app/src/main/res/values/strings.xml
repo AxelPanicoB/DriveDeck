@@ -177,6 +177,7 @@
     <string name="settings_weather">Weather</string>
     <string name="settings_weather_body">From Open-Meteo, using your approximate location (about 1 km)</string>
     <string name="dash_aa_short">Android Auto</string>
+    <string name="car_all_apps">All apps</string>
     <string name="settings_car_apps">Phone apps on the car screen</string>
     <string name="settings_car_apps_body">Maps, YouTube, Uber… open on the car screen while your phone stays free. Beta.</string>
     <string name="settings_car_apps_pair">Pair with Wireless debugging</string>

@@ -22,7 +22,14 @@ class NowPlayingListener : NotificationListenerService()
 /** The song playing on the phone, and its buttons, for the car dashboard. */
 object NowPlaying {
 
-    data class Track(val title: String, val artist: String?, val playing: Boolean)
+    /** [packageName]: the app playing it, e.g. Spotify; [art]: the album cover, when the app shares it. */
+    data class Track(
+        val title: String,
+        val artist: String?,
+        val playing: Boolean,
+        val packageName: String,
+        val art: android.graphics.Bitmap? = null,
+    )
 
     enum class Button { PREVIOUS, PLAY_PAUSE, NEXT }
 
@@ -58,7 +65,10 @@ object NowPlaying {
         val meta = c.metadata
         val artist = (meta?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST))
             ?.takeIf { it.isNotBlank() }
-        return Track(title, artist, playing(c))
+        val art = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        return Track(title, artist, playing(c), c.packageName, art)
     }
 
     /**

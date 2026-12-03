@@ -157,6 +157,7 @@
     <string name="settings_weather">Clima</string>
     <string name="settings_weather_body">De Open-Meteo, con tu ubicación aproximada (como 1 km)</string>
     <string name="dash_aa_short">Android Auto</string>
+    <string name="car_all_apps">Todas las apps</string>
     <string name="settings_car_apps">Apps del celular en el carro</string>
     <string name="settings_car_apps_body">Maps, YouTube, Uber… se abren en la pantalla del carro y tu celular queda libre. Beta.</string>
     <string name="settings_car_apps_pair">Vincular con depuración inalámbrica</string>
