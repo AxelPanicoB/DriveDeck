@@ -128,6 +128,8 @@
     <string name="ring_wifi_off">Wi-Fi off</string>
     <string name="tile_server">Server</string>
     <string name="tile_helper">Helper</string>
+    <string name="car_rail_hint">Long-press an app to add it to the bar or take it off. Highlighted ones are on it.</string>
+    <string name="car_rail_full">The bar holds %1$d apps. Long-press one already on it to make room.</string>
     <string name="home_helper_off_title">Turn on car apps</string>
     <string name="home_helper_off_body">The helper is off (it happens after every phone restart). With Wireless debugging on and Wi-Fi connected, tap the button.</string>
     <string name="tile_car">Car</string>

@@ -39,6 +39,8 @@ class CarDisplay(
     @Volatile var hostLauncher: (() -> Unit)? = null
     /** Car apps mode: tells the helper where the apps area is on the car screen (null: not showing). */
     @Volatile var appsArea: ((Rect?) -> Unit)? = null
+    /** Car apps mode: whether touches on the apps area go to the apps (not while our drawer covers it). */
+    @Volatile var appsTouch: ((Boolean) -> Unit)? = null
     private var presentation: Dialog? = null
     /** Car apps mode: our car screen with the rail, the apps area and the home column. */
     private var home: CarHome? = null
@@ -200,6 +202,7 @@ class CarDisplay(
                 onHome = { showStatus(screen) },
                 onBack = { appBack?.invoke() },
                 onAppsArea = { onAppsArea(it) },
+                onAppsTouch = { appsTouch?.invoke(it) },
             ).also { home = it }
         }
 

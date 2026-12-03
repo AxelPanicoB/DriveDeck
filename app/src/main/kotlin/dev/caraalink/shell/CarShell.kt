@@ -37,7 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger
 object CarShell {
 
     const val PORT = 47231
-    const val PROTOCOL = 3
+    const val PROTOCOL = 4
     const val PID_FILE = "/data/local/tmp/aabridge_car.pid"
 
     const val OP_START = 1
@@ -51,6 +51,7 @@ object CarShell {
     const val OP_LAUNCH_AT = 9
     const val OP_CLEAR_APPS = 10
     const val OP_APPS_AREA = 11
+    const val OP_APPS_TOUCH = 12
 
     const val MSG_DISPLAY = 1
     const val MSG_FRAME = 2
@@ -281,6 +282,7 @@ object CarShell {
             it.writeInt(l); it.writeInt(t); it.writeInt(r); it.writeInt(b)
         }
         fun clearApps() = send { it.writeByte(OP_CLEAR_APPS) }
+        fun appsTouch(on: Boolean) = send { it.writeByte(OP_APPS_TOUCH); it.writeBoolean(on) }
         fun appsArea(x: Int, y: Int, w: Int, h: Int) = send {
             it.writeByte(OP_APPS_AREA); it.writeInt(x); it.writeInt(y); it.writeInt(w); it.writeInt(h)
         }

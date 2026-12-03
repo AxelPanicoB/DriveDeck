@@ -73,6 +73,8 @@ class RemoteCarEncoder(
 
     fun clearApps() { client?.clearApps() }
 
+    fun appsTouch(on: Boolean) { client?.appsTouch(on) }
+
     /** Where the car screen shows the phone apps, or null when it shows none. */
     fun appsArea(area: android.graphics.Rect?) {
         if (area == null) client?.appsArea(0, 0, 0, 0) else client?.appsArea(area.left, area.top, area.width(), area.height())

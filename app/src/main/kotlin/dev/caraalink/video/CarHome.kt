@@ -51,6 +51,8 @@ class CarHome(
     private val onBack: () -> Unit,
     /** Where the apps area sits on the car screen now, or null once it's gone. */
     private val onAppsArea: (Rect?) -> Unit,
+    /** Touches on the apps area: to the apps, or (false) to us while the drawer covers them. */
+    private val onAppsTouch: (Boolean) -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val logger = DiagnosticLogger(context, "car-home")
@@ -62,7 +64,6 @@ class CarHome(
     private var running = false
 
     private lateinit var speed: TextView
-    private lateinit var topButton: TextView
     private lateinit var bottomButton: TextView
     private lateinit var shortcuts: LinearLayout
     private lateinit var musicArt: ImageView
@@ -117,7 +118,6 @@ class CarHome(
             leftMargin = railWidth
             width = this@CarHome.width - railWidth - if (app) 0 else columnWidth
         }
-        topButton.visibility = if (app) View.VISIBLE else View.GONE
         bottomButton.text = if (app) "⌂" else "▦"
         if (!running) {
             running = true
@@ -184,11 +184,6 @@ class CarHome(
         })
         speed = label("--", 13f, MUTED).apply { gravity = Gravity.CENTER }
         rail.addView(speed)
-        topButton = roundButton("←", CARD, TEXT, 24f) {
-            logger.log("rail: back")
-            onBack()
-        }
-        rail.addView(topButton, square(56).apply { topMargin = dp(14) })
         shortcuts = LinearLayout(ui).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -298,6 +293,8 @@ class CarHome(
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         head.addView(roundButton("✕", CARD, TEXT, 22f) { closeDrawer() }, square(56))
         page.addView(head)
+        hint = label(ui.getString(R.string.car_rail_hint), 14f, MUTED).apply { gravity = Gravity.START }
+        page.addView(hint)
         val perRow = 8
         val grid = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL }
         all.chunked(perRow).forEach { chunk ->
@@ -309,21 +306,41 @@ class CarHome(
         page.addView(ScrollView(ui).apply { addView(grid) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         page.isClickable = true
+        onAppsTouch(false)
         root.addView(page, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         drawer = page
     }
 
     private fun closeDrawer() {
-        drawer?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        drawer?.let {
+            (it.parent as? ViewGroup)?.removeView(it)
+            onAppsTouch(true)
+        }
         drawer = null
     }
 
-    private fun drawerTile(app: CarApp) = LinearLayout(ui).apply {
+    private var hint: TextView? = null
+
+    private fun drawerTile(app: CarApp): LinearLayout = LinearLayout(ui).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(dp(4), dp(8), dp(4), dp(8))
         isClickable = true
-        background = round(Color.TRANSPARENT, 18)
+        // Apps on the rail stand out; a long press puts an app on the rail or takes it off.
+        fun mark() { background = round(if (app.packageName in CarApps.railPackages(context)) CARD else Color.TRANSPARENT, 18) }
+        mark()
+        setOnLongClickListener {
+            if (CarApps.toggleRail(context, app.packageName)) {
+                logger.log("rail edited: ${app.packageName}")
+                mark()
+                shownShortcuts = ""
+                refreshShortcuts()
+                hint?.text = ui.getString(R.string.car_rail_hint)
+            } else {
+                hint?.text = ui.getString(R.string.car_rail_full, CarApps.RAIL_MAX)
+            }
+            true
+        }
         addView(ImageView(ui).apply { setImageDrawable(app.icon) }, square(64))
         addView(oneLine(label(app.label, 13f, TEXT)), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
         setOnClickListener {
@@ -392,7 +409,7 @@ class CarHome(
     private fun refreshShortcuts() {
         val track = runCatching { NowPlaying.current(context) }.getOrNull()
         musicPackage = track?.packageName
-        val wanted = buildList {
+        val wanted = if (CarApps.railPicked(context)) CarApps.rail(context) else buildList {
             CarApps.mapApp(context)?.let { add(it) }
             track?.packageName?.let { pkg -> CarApps.forPackage(context, pkg)?.let { add(it) } }
             addAll(CarApps.load(context))
@@ -465,7 +482,7 @@ class CarHome(
     private companion object {
         const val RAIL = 84
         const val COLUMN = 400
-        const val SHORTCUTS = 5
+        const val SHORTCUTS = 6
         const val TICK_MS = 2_000L
         const val STALE_MS = 5_000L
         val BG = Color.parseColor("#FF0B0F16")

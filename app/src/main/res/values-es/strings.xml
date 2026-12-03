@@ -123,6 +123,8 @@
     <string name="ring_wifi_off">Wi-Fi apagado</string>
     <string name="tile_server">Servidor</string>
     <string name="tile_helper">Ayudante</string>
+    <string name="car_rail_hint">Mantén presionada una app para ponerla en la barra o quitarla. Las resaltadas ya están.</string>
+    <string name="car_rail_full">La barra tiene lugar para %1$d apps. Mantén presionada una de las que ya están para hacer espacio.</string>
     <string name="home_helper_off_title">Enciende las apps del carro</string>
     <string name="home_helper_off_body">El ayudante está apagado (pasa cada vez que reinicias el celular). Con la depuración inalámbrica activada y el Wi-Fi conectado, toca el botón.</string>
     <string name="tile_car">Carro</string>

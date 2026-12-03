@@ -49,6 +49,8 @@ object CarShellServer {
     private var appsDisplay: VirtualDisplay? = null
     /** Where the apps display sits on the car screen; null while AA Bridge shows something else. */
     @Volatile private var appsArea: android.graphics.Rect? = null
+    /** False while AA Bridge covers the apps area (its app drawer): touches there are for AA Bridge then. */
+    @Volatile private var appsTouch = true
     private var carDpi = 160
     private var encoder: CarVideoEncoder? = null
     @Volatile private var out: DataOutputStream? = null
@@ -129,6 +131,7 @@ object CarShellServer {
                     launch(component, IntArray(4) { input.readInt() })
                 }
                 CarShell.OP_CLEAR_APPS -> clearApps()
+                CarShell.OP_APPS_TOUCH -> appsTouch = input.readBoolean()
                 CarShell.OP_APPS_AREA -> {
                     val x = input.readInt(); val y = input.readInt(); val w = input.readInt(); val h = input.readInt()
                     onMain { setAppsArea(x, y, w, h) }
@@ -255,7 +258,7 @@ object CarShellServer {
             downTime = now
             val area = appsArea
             val apps = appsDisplay?.display?.displayId
-            touchTarget = if (area != null && apps != null && area.contains(carX.toInt(), carY.toInt())) {
+            touchTarget = if (appsTouch && area != null && apps != null && area.contains(carX.toInt(), carY.toInt())) {
                 Triple(apps, area.left.toFloat(), area.top.toFloat())
             } else {
                 display?.display?.displayId?.let { Triple(it, 0f, 0f) }
@@ -516,11 +519,22 @@ object CarShellServer {
         if (vd == null) {
             appsDisplay = createDisplay(APPS_DISPLAY_NAME, w, h, carDpi, surface)
             log("apps display ${appsDisplay?.display?.displayId} ${w}x$h at $x,$y")
+            appsDisplay?.display?.displayId?.let { keyboardHere(it) }
         } else {
             if (vd.display.mode.physicalWidth != w || vd.display.mode.physicalHeight != h) vd.resize(w, h, carDpi)
             vd.surface = surface
         }
         appsArea = if (appsDisplay != null) android.graphics.Rect(x, y, x + w, y + h) else null
+    }
+
+    /** Shows the keyboard on display [id] itself, so the car can type into the apps there. */
+    @SuppressLint("PrivateApi")
+    private fun keyboardHere(id: Int) {
+        runCatching {
+            val wm = Class.forName("android.view.WindowManagerGlobal").getMethod("getWindowManagerService").invoke(null)!!
+            wm.javaClass.methods.first { it.name == "setDisplayImePolicy" }.invoke(wm, id, 0) // DISPLAY_IME_POLICY_LOCAL
+            log("keyboard on apps display $id")
+        }.onFailure { log("keyboard on apps display refused: ${it.cause ?: it}") }
     }
 
     /** Asks AA Bridge (through its token-guarded provider) for the surface its car screen shows the apps in. */

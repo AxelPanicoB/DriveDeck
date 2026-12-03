@@ -58,6 +58,33 @@ object CarApps {
     fun mapApp(context: Context): CarApp? =
         forPackage(context, "com.google.android.apps.maps") ?: forPackage(context, "com.waze")
 
+    // --- the rail the driver picked (long press in the car's app drawer) ---
+
+    const val RAIL_MAX = 6
+
+    private fun prefs(context: Context) = context.getSharedPreferences("car_apps", Context.MODE_PRIVATE)
+
+    /** The rail's apps as the driver arranged them, or null while they haven't. */
+    private fun picked(context: Context): List<String>? =
+        prefs(context).getString("rail", null)?.split(',')?.filter { it.isNotEmpty() }
+
+    /** Packages on the car's rail, in order. */
+    fun railPackages(context: Context): List<String> = picked(context)
+        ?: (listOfNotNull(mapApp(context)?.packageName) + load(context).map { it.packageName }).distinct().take(RAIL_MAX)
+
+    /** Whether the driver arranged the rail themselves (else it follows what's playing too). */
+    fun railPicked(context: Context) = picked(context) != null
+
+    fun rail(context: Context): List<CarApp> = railPackages(context).mapNotNull { forPackage(context, it) }
+
+    /** Puts [pkg] on the rail or takes it off; false when the rail is already full. */
+    fun toggleRail(context: Context, pkg: String): Boolean {
+        val list = railPackages(context).toMutableList()
+        if (pkg in list) list.remove(pkg) else if (list.size >= RAIL_MAX) return false else list.add(pkg)
+        prefs(context).edit().putString("rail", list.joinToString(",")).apply()
+        return true
+    }
+
     fun load(context: Context): List<CarApp> {
         val pm = context.packageManager
         return CANDIDATES.mapNotNull { pkg ->
