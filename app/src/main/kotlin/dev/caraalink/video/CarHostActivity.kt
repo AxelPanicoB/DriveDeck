@@ -56,6 +56,13 @@ class CarHostActivity : Activity() {
         (screen as? HostedScreen)?.onHostedStart()
     }
 
+    /** Shows nothing but black (the map home screen sits on top, and gaps shouldn't show an old screen). */
+    fun blank() {
+        (shown as? HostedScreen)?.onHostedStop()
+        shown = null
+        setContentView(View(this).apply { setBackgroundColor(Color.BLACK) })
+    }
+
     override fun onDestroy() {
         (shown as? HostedScreen)?.onHostedStop()
         shown = null

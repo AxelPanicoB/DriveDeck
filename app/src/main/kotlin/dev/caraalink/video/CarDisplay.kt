@@ -7,6 +7,7 @@ import android.hardware.display.VirtualDisplay
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.graphics.Rect
 import android.view.Display
 import dev.caraalink.diagnostics.DiagnosticLogger
 import android.view.MotionEvent
@@ -29,15 +30,17 @@ class CarDisplay(
     private var carDisplay: VirtualDisplay? = null
     /** Car apps mode: the helper's display, which we draw on but don't own. */
     private var external: Display? = null
-    /** Car apps mode: opens a phone app on the car display, and sends it Back. */
-    @Volatile var appLauncher: ((CarApp) -> Unit)? = null
+    /** Car apps mode: opens a phone app on the car display (in the given area, or full screen), and sends it Back. */
+    @Volatile var appLauncher: ((CarApp, Rect?) -> Unit)? = null
     @Volatile var appBack: (() -> Unit)? = null
+    /** Car apps mode: closes the app windows on the car display, which always sit above our own screens. */
+    @Volatile var appClear: (() -> Unit)? = null
     /** Car apps mode: brings [CarHostActivity] up (again) on the helper's display. */
     @Volatile var hostLauncher: (() -> Unit)? = null
     private var presentation: Dialog? = null
-    /** Car apps mode: the Home/Back pill over a phone app. */
+    /** Car apps mode: the Home/Back pill over a full-screen phone app, if the rail can't be shown. */
     private var appBar: Dialog? = null
-    /** Car apps mode: the live map home screen's floating rail and column. */
+    /** Car apps mode: the rail (always) and the home screen's column, floating over the apps. */
     private var home: CarHome? = null
     /** Car apps mode: a phone app (or the map) sits above our host activity. */
     private var covered = false
@@ -84,16 +87,29 @@ class CarDisplay(
         return false
     }
 
-    /** Opens [app] on the car screen, with the small Home/Back pill over it. */
+    /** Opens [app] on the car screen right of the rail, like Android Auto; full screen with a Home/Back pill if the rail can't show. */
     fun openApp(app: CarApp) = main.post {
         val display = external ?: return@post
         val launch = appLauncher ?: return@post
         logger.log("open app ${app.packageName}")
         mode = Mode.APP
-        home?.hide()
         covered = true
-        launch(app)
         appBar?.dismiss()
+        appBar = null
+        val h = carHome(display)
+        val railShown = try {
+            h.showApp()
+            true
+        } catch (e: Exception) {
+            logger.log("rail unavailable: $e")
+            h.hide()
+            false
+        }
+        if (railShown) {
+            launch(app, Rect(h.railWidth, 0, h.width, h.height))
+            return@post
+        }
+        launch(app, null)
         appBar = try {
             CarAppBar(context, display, onHome = { showStatus(screen) }, onBack = { appBack?.invoke() }).also { it.show() }
         } catch (e: Exception) {
@@ -144,9 +160,10 @@ class CarDisplay(
             if (!ensureHost(display)) return
             if (mode == Mode.STATUS && screen == CarScreen.CLOSED && showMapHome(display)) return
             home?.hide()
-            // A phone app or the map covers our host activity; bring it back on top.
+            // Phone app windows cover our host activity; close them and bring it back on top.
             if (covered) {
                 covered = false
+                appClear?.invoke()
                 hostLauncher?.invoke()
             }
         }
@@ -171,23 +188,39 @@ class CarDisplay(
         }
     }
 
-    /** Car apps mode home: the map app live underneath, our rail and column floating over it. */
+    /** Car apps mode home: our rail and column, the map app live between them. */
     private fun showMapHome(display: Display): Boolean {
         val map = CarApps.mapApp(context) ?: return false
         val launch = appLauncher ?: return false
-        val h = home ?: CarHome(context, display, onOpenApp = { openApp(it) }, onOpenAa = onOpenAa).also { home = it }
+        val h = carHome(display)
         try {
-            h.show()
+            h.showHome()
         } catch (e: Exception) {
             logger.log("map home unavailable, showing the dashboard: $e")
             h.hide()
             return false
         }
         logger.log("map home with ${map.packageName}")
+        // Behind the home screen: nothing, not the last screen we showed.
+        presentation?.dismiss()
+        presentation = null
+        CarHostActivity.on(display.displayId)?.blank()
         covered = true
-        launch(map)
+        launch(map, Rect(h.railWidth, 0, h.width - h.columnWidth, h.height))
         return true
     }
+
+    private fun carHome(display: Display): CarHome =
+        home?.takeIf { it.displayId == display.displayId } ?: run {
+            home?.hide()
+            CarHome(
+                context, display,
+                onOpenApp = { openApp(it) },
+                onOpenAa = onOpenAa,
+                onHome = { showStatus(screen) },
+                onBack = { appBack?.invoke() },
+            ).also { home = it }
+        }
 
     private fun aaPresentation(display: Display): Dialog {
         val (w, h) = aaVideoSize!!

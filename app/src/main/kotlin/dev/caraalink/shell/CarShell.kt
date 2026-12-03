@@ -37,7 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger
 object CarShell {
 
     const val PORT = 47231
-    const val PROTOCOL = 1
+    const val PROTOCOL = 2
     const val PID_FILE = "/data/local/tmp/aabridge_car.pid"
 
     const val OP_START = 1
@@ -48,6 +48,8 @@ object CarShell {
     const val OP_STOP = 6
     const val OP_RESTART = 7
     const val OP_PING = 8
+    const val OP_LAUNCH_AT = 9
+    const val OP_CLEAR_APPS = 10
 
     const val MSG_DISPLAY = 1
     const val MSG_FRAME = 2
@@ -273,6 +275,11 @@ object CarShell {
         fun touch(action: Int, x: Float, y: Float) = send { it.writeByte(OP_TOUCH); it.writeInt(action); it.writeFloat(x); it.writeFloat(y) }
         fun key(code: Int) = send { it.writeByte(OP_KEY); it.writeInt(code) }
         fun launch(component: String) = send { it.writeByte(OP_LAUNCH); it.writeUTF(component) }
+        fun launchAt(component: String, l: Int, t: Int, r: Int, b: Int) = send {
+            it.writeByte(OP_LAUNCH_AT); it.writeUTF(component)
+            it.writeInt(l); it.writeInt(t); it.writeInt(r); it.writeInt(b)
+        }
+        fun clearApps() = send { it.writeByte(OP_CLEAR_APPS) }
         fun stopVideo() = send { it.writeByte(OP_STOP) }
 
         /** Reads helper messages until the connection ends. Call from a dedicated thread. */

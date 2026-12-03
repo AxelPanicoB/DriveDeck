@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -118,6 +119,11 @@ object CarShellServer {
                 }
                 CarShell.OP_KEY -> key(input.readInt())
                 CarShell.OP_LAUNCH -> launch(input.readUTF())
+                CarShell.OP_LAUNCH_AT -> {
+                    val component = input.readUTF()
+                    launch(component, IntArray(4) { input.readInt() })
+                }
+                CarShell.OP_CLEAR_APPS -> clearApps()
                 CarShell.OP_STOP -> onMain { stopVideo() }
                 CarShell.OP_RESTART -> restart(input.readUTF())
                 CarShell.OP_PING -> synchronized(output) { output.writeByte(CarShell.MSG_PONG); output.flush() }
@@ -178,9 +184,18 @@ object CarShellServer {
         releaseDisplay?.let { main.removeCallbacks(it) }
         releaseDisplay = Runnable {
             if (out == null && display === vd) {
-                // Without DESTROY_CONTENT_ON_REMOVAL its apps move to the phone's screen, still running.
-                vd.release()
-                display = null
+                // App windows would land on the phone's screen as small floating windows: close them
+                // (their apps keep running). Without DESTROY_CONTENT_ON_REMOVAL the rest moves to the phone.
+                val id = vd.display.displayId
+                apps.execute {
+                    tasks(id).filter { it.freeform }.forEach { run(listOf("am", "stack", "remove", it.id)) }
+                    main.post {
+                        if (out == null && display === vd) {
+                            vd.release()
+                            display = null
+                        }
+                    }
+                }
             }
         }.also { main.postDelayed(it, KEEP_DISPLAY_MS) }
     }
@@ -267,19 +282,128 @@ object CarShellServer {
 
     // --- apps ---
 
-    private fun launch(component: String) {
+    /** One at a time, in order: a launch and the resize after it shouldn't cross the next launch. */
+    private val apps = java.util.concurrent.Executors.newSingleThreadExecutor()
+    /** Bumped on every launch, so a newer one cuts short the checks on the window before it. */
+    private val launches = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Opens [component] on the car display; with [bounds] (l, t, r, b) as a window there instead of full screen. */
+    private fun launch(component: String, bounds: IntArray? = null) {
         val id = display?.display?.displayId ?: return
-        Thread {
-            val result = runCatching {
-                val p = ProcessBuilder("am", "start", "--display", id.toString(), "-f", "0x10200000", "-n", component)
-                    .redirectErrorStream(true).start()
-                val text = p.inputStream.bufferedReader().readText()
-                p.waitFor()
-                text.trim()
-            }.getOrElse { it.toString() }
-            log("launch $component: ${result.lines().lastOrNull().orEmpty()}")
-        }.start()
+        val mine = launches.incrementAndGet()
+        apps.execute { open(id, component, bounds) { launches.get() != mine } }
     }
+
+    private fun open(displayId: Int, component: String, bounds: IntArray?, retry: Boolean = true, superseded: () -> Boolean) {
+        if (bounds != null) {
+            // One app window at a time: HyperOS shrinks the one underneath to a floating mini window otherwise.
+            val pkg = component.substringBefore('/')
+            tasks(displayId).filter { it.freeform && pkg !in it.packages }.forEach { run(listOf("am", "stack", "remove", it.id)) }
+        }
+        val args = mutableListOf("am", "start", "--display", displayId.toString())
+        if (bounds != null) args += listOf("--windowingMode", "5")
+        args += listOf("-f", "0x10200000", "-n", component)
+        log("launch $component: ${run(args).lines().lastOrNull().orEmpty()}")
+        if (bounds == null) return
+        val pkg = component.substringBefore('/')
+        val stuck = place(displayId, pkg, bounds, superseded) ?: return
+        // A window HyperOS won't let go of (say one it shrank to a mini window): close it and open the app afresh, once.
+        if (!retry || superseded()) return
+        log("$pkg won't take its place, opening it again")
+        run(listOf("am", "stack", "remove", stuck))
+        Thread.sleep(300)
+        open(displayId, component, bounds, retry = false, superseded = superseded)
+    }
+
+    /** Sizes [pkg]'s window on display [displayId] to [bounds] once its task shows up there; the task id if it won't stay there. */
+    private fun place(displayId: Int, pkg: String, bounds: IntArray, superseded: () -> Boolean): String? {
+        // HyperOS draws freeform windows at 70 %, from their top-left corner: ask for more so they fill [bounds].
+        val scale = if (Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true)) XIAOMI_FREEFORM_SCALE else 1f
+        val (l, t, r, b) = bounds.toList()
+        val asked = listOf(l, t, l + ((r - l) / scale).toInt(), t + ((b - t) / scale).toInt())
+        val want = asked.joinToString(",")
+        var task: AppTask? = null
+        for (i in 0 until 20) {
+            task = tasks(displayId).firstOrNull { it.packages.contains(pkg) }
+            if (task != null) break
+            Thread.sleep(150)
+        }
+        if (task == null) {
+            log("placed $pkg: no task of it on display $displayId")
+            return null
+        }
+        // HyperOS puts the window at a spot of its own once it finishes opening: keep checking for a few seconds.
+        var resizes = 0
+        var missed = 0
+        for (i in 0 until 15) {
+            if (superseded()) return null
+            val now = tasks(displayId).firstOrNull { it.id == task.id }
+            if (now == null) {
+                log("placed $pkg: task ${task.id} went away")
+                return null
+            }
+            if (now.bounds == want) {
+                missed = 0
+            } else {
+                if (++missed > 3) break
+                run(listOf("am", "task", "resize", task.id) + asked.map { it.toString() })
+                resizes++
+            }
+            Thread.sleep(400)
+        }
+        val ok = missed == 0
+        log("placed $pkg (task ${task.id}) at ${bounds.joinToString(",")}, resized $resizes times${if (ok) "" else ", but it moves back"}")
+        return if (ok) null else task.id
+    }
+
+    /** Closes the app windows on the car display (their apps keep running), so our own screen is on top again. */
+    private fun clearApps() {
+        val id = display?.display?.displayId ?: return
+        apps.execute {
+            tasks(id).filter { it.freeform }.forEach { task ->
+                val out = run(listOf("am", "stack", "remove", task.id))
+                log("cleared task ${task.id} ${task.packages.firstOrNull().orEmpty()} $out".trim())
+            }
+        }
+    }
+
+    private class AppTask(val id: String, val freeform: Boolean, val packages: MutableSet<String> = mutableSetOf()) {
+        /** "l,t,r,b" */
+        var bounds: String? = null
+    }
+
+    /** The top-level tasks on [displayId], from `dumpsys activity activities`. */
+    private fun tasks(displayId: Int): List<AppTask> {
+        val found = mutableListOf<AppTask>()
+        var here = false
+        for (line in run(listOf("dumpsys", "activity", "activities")).lineSequence()) {
+            if (line.isNotEmpty() && !line[0].isWhitespace()) {
+                here = line.startsWith("Display #$displayId ")
+                continue
+            }
+            if (!here) continue
+            if (line.startsWith("  * Task{")) {
+                val id = TASK_ID.find(line)?.groupValues?.get(1) ?: continue
+                found += AppTask(id, "mode=freeform" in line).also { t ->
+                    AFFINITY.find(line)?.let { t.packages += it.groupValues[1] }
+                }
+            } else {
+                val task = found.lastOrNull() ?: continue
+                if (task.bounds == null && line.startsWith("    mBounds=")) {
+                    BOUNDS.find(line)?.let { m -> task.bounds = m.groupValues.drop(1).joinToString(",") }
+                }
+                ACTIVITY.findAll(line).forEach { task.packages += it.groupValues[1] }
+            }
+        }
+        return found
+    }
+
+    private fun run(args: List<String>): String = runCatching {
+        val p = ProcessBuilder(args).redirectErrorStream(true).start()
+        val text = p.inputStream.bufferedReader().readText()
+        p.waitFor()
+        text.trim()
+    }.getOrElse { it.toString() }
 
     /** AA Bridge was updated: start again from its new APK and step aside. */
     private fun restart(apk: String) {
@@ -307,6 +431,11 @@ object CarShellServer {
 
     private const val DISPLAY_NAME = "AA Bridge car"
     private const val KEEP_DISPLAY_MS = 30_000L
+    private const val XIAOMI_FREEFORM_SCALE = 0.7f
+    private val TASK_ID = Regex("""Task\{\S+ #(\d+) """)
+    private val AFFINITY = Regex("""A=\d+:([\w.]+)""")
+    private val ACTIVITY = Regex(""" u\d+ ([\w.]+)/""")
+    private val BOUNDS = Regex("""Rect\((-?\d+), (-?\d+) - (-?\d+), (-?\d+)\)""")
     // Hidden VIRTUAL_DISPLAY_FLAG_* values, stable since Android 10-13.
     private const val FLAG_SUPPORTS_TOUCH = 1 shl 6
     private const val FLAG_TRUSTED = 1 shl 10

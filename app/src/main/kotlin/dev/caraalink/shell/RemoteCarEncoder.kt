@@ -66,6 +66,13 @@ class RemoteCarEncoder(
 
     fun launch(component: String) { client?.launch(component) }
 
+    /** Opens [component] as a window filling [bounds] of the car display. */
+    fun launchAt(component: String, bounds: android.graphics.Rect) {
+        client?.launchAt(component, bounds.left, bounds.top, bounds.right, bounds.bottom)
+    }
+
+    fun clearApps() { client?.clearApps() }
+
     override fun release() {
         client?.stopVideo()
         client?.close()

@@ -38,26 +38,33 @@ import dev.caraalink.settings.AppSettings
 import kotlin.math.roundToInt
 
 /**
- * Car apps mode home screen: the navigation app runs live across the whole
- * car display, and our pieces float over it as overlay windows -- a rail on
- * the left (clock, speed, app shortcuts, all apps), a column on the right
- * (music with its cover, weather and battery), and the app drawer on demand.
- * The map stays touchable everywhere they don't cover.
+ * Car apps mode frame, like Android Auto's: a rail always on the left (clock,
+ * speed, app shortcuts, all apps / home), and on the home screen a column on
+ * the right (music with its cover, weather and battery) with the navigation
+ * app live between the two. Phone apps open in the space right of the rail.
+ * These are overlay windows over the apps; the app drawer comes on demand.
  */
 class CarHome(
     private val context: Context,
     private val display: Display,
     private val onOpenApp: (CarApp) -> Unit,
     private val onOpenAa: () -> Unit,
+    private val onHome: () -> Unit,
+    private val onBack: () -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val logger = DiagnosticLogger(context, "car-home")
     private val ui = context.createDisplayContext(display)
     private val locations = context.getSystemService(LocationManager::class.java)
-    private val windows = mutableListOf<Dialog>()
+    private var railWindow: Dialog? = null
+    private var columnWindow: Dialog? = null
     private var drawer: Dialog? = null
+    /** A phone app is open: the rail has Back and Home, and there's no column. */
+    private var appMode = false
 
     private lateinit var speed: TextView
+    private lateinit var topButton: TextView
+    private lateinit var bottomButton: TextView
     private lateinit var shortcuts: LinearLayout
     private lateinit var musicArt: ImageView
     private lateinit var musicShade: View
@@ -81,32 +88,58 @@ class CarHome(
     }
     private val gps = LocationListener { onLocation(it) }
 
-    val showing: Boolean get() = windows.isNotEmpty()
+    val showing: Boolean get() = railWindow != null
+    val displayId: Int get() = display.displayId
 
-    /** Puts the rail and the column up over the map. */
+    val width: Int get() = display.mode.physicalWidth.takeIf { it > 0 } ?: 1760
+    val height: Int get() = display.mode.physicalHeight.takeIf { it > 0 } ?: 720
+    /** Car pixels the rail takes on the left; apps go right of it. */
+    val railWidth: Int get() = dp(RAIL)
+    /** Car pixels the column takes on the right of the home screen. */
+    val columnWidth: Int get() = minOf(dp(COLUMN), width * 2 / 5)
+
+    /** The home screen: rail and column, the map between them. */
+    fun showHome() = show(app = false)
+
+    /** A phone app is open: only the rail, with Back and Home. */
+    fun showApp() = show(app = true)
+
     @SuppressLint("MissingPermission")
-    fun show() {
-        if (showing) return
-        val w = display.mode.physicalWidth.takeIf { it > 0 } ?: 1760
-        windows += overlay(rail(), Gravity.START or Gravity.TOP, dp(RAIL), ViewGroup.LayoutParams.MATCH_PARENT)
-        windows += overlay(column(), Gravity.END or Gravity.TOP, minOf(dp(COLUMN), w * 2 / 5), ViewGroup.LayoutParams.MATCH_PARENT)
-        refresh()
-        main.removeCallbacks(tick)
-        main.postDelayed(tick, TICK_MS)
-        runCatching {
-            if (locations?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true) {
-                locations.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, gps, Looper.getMainLooper())
+    private fun show(app: Boolean) {
+        closeDrawer()
+        if (railWindow == null) {
+            railWindow = overlay(rail(), Gravity.START or Gravity.TOP, railWidth, ViewGroup.LayoutParams.MATCH_PARENT)
+            main.removeCallbacks(tick)
+            main.postDelayed(tick, TICK_MS)
+            runCatching {
+                if (locations?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true) {
+                    locations.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, gps, Looper.getMainLooper())
+                }
             }
         }
+        appMode = app
+        if (app) {
+            columnWindow?.let { runCatching { it.dismiss() } }
+            columnWindow = null
+        } else if (columnWindow == null) {
+            columnWindow = overlay(column(), Gravity.END or Gravity.TOP, columnWidth, ViewGroup.LayoutParams.MATCH_PARENT)
+            shownArt = null
+        }
+        topButton.text = if (app) "←" else "AA"
+        topButton.setTextColor(if (app) TEXT else Color.BLACK)
+        (topButton.background as GradientDrawable).setColor(if (app) CARD else ACCENT)
+        bottomButton.text = if (app) "⌂" else "▦"
+        refresh()
     }
 
-    /** Takes everything down (a phone app or Android Auto takes the screen). */
+    /** Takes everything down (Android Auto or one of our screens takes the car display). */
     fun hide() {
         main.removeCallbacksAndMessages(null)
         runCatching { locations?.removeUpdates(gps) }
         closeDrawer()
-        windows.forEach { runCatching { it.dismiss() } }
-        windows.clear()
+        listOfNotNull(railWindow, columnWindow).forEach { runCatching { it.dismiss() } }
+        railWindow = null
+        columnWindow = null
         shownShortcuts = ""
         shownArt = null
     }
@@ -138,7 +171,7 @@ class CarHome(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, dp(14), 0, dp(14))
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(BG, BG_FADE))
+            setBackgroundColor(BG)
         }
         rail.addView(TextClock(ui).apply {
             format12Hour = "h:mm"
@@ -150,16 +183,30 @@ class CarHome(
         })
         speed = label("--", 13f, MUTED).apply { gravity = Gravity.CENTER }
         rail.addView(speed)
-        rail.addView(roundButton("AA", ACCENT, Color.BLACK, 16f) {
-            logger.log("rail: Android Auto")
-            onOpenAa()
-        }, square(56).apply { topMargin = dp(14) })
+        topButton = roundButton("AA", ACCENT, Color.BLACK, 16f) {
+            if (appMode) {
+                logger.log("rail: back")
+                onBack()
+            } else {
+                logger.log("rail: Android Auto")
+                onOpenAa()
+            }
+        }
+        rail.addView(topButton, square(56).apply { topMargin = dp(14) })
         shortcuts = LinearLayout(ui).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
         }
         rail.addView(shortcuts, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 0, 1f).apply { topMargin = dp(6) })
-        rail.addView(roundButton("▦", CARD, TEXT, 24f) { openDrawer() }, square(56))
+        bottomButton = roundButton("▦", CARD, TEXT, 24f) {
+            if (appMode) {
+                logger.log("rail: home")
+                onHome()
+            } else {
+                openDrawer()
+            }
+        }
+        rail.addView(bottomButton, square(56))
         return rail
     }
 
@@ -168,6 +215,8 @@ class CarHome(
         val column = LinearLayout(ui).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(12), dp(14), dp(12))
+            // Solid: the app last opened may still sit under here.
+            setBackgroundColor(BG)
         }
 
         val music = FrameLayout(ui).apply {
@@ -299,10 +348,11 @@ class CarHome(
 
     private fun refresh() {
         if (!showing) return
+        refreshShortcuts()
         if (SystemClock.elapsedRealtime() - lastFix > STALE_MS) speed.text = "-- km/h"
+        if (appMode) return
 
         val track = runCatching { NowPlaying.current(context) }.getOrNull()
-        musicPackage = track?.packageName
         setIfChanged(musicTitle, track?.title ?: ui.getString(R.string.dash_music))
         setIfChanged(musicArtist, track?.artist ?: "")
         playButton.text = if (track?.playing == true) "❚❚" else "▶"
@@ -315,7 +365,31 @@ class CarHome(
         val appIcon = track?.packageName?.let { runCatching { context.packageManager.getApplicationIcon(it) }.getOrNull() }
         musicApp.setImageDrawable(appIcon)
 
-        // Shortcuts: the map app, what's playing, then the usual driving apps, five at most.
+        if (AppSettings.dashWeather(context)) {
+            DashWeather.refreshIfStale(context) { main.post { refresh() } }
+            val w = DashWeather.latest
+            weather.text = if (w == null) "--°" else "${DashWeather.symbol(w.code, w.isDay)} ${w.tempC}°C"
+            weatherText.text = ui.getString(if (w == null) R.string.weather_loading else DashWeather.describe(w.code))
+        } else {
+            weather.text = "--°"
+            weatherText.text = ui.getString(R.string.weather_off)
+        }
+
+        val status = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = status?.let {
+            val l = it.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val s = it.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+            if (l >= 0 && s > 0) l * 100 / s else null
+        }
+        val charging = status?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)?.let { it != 0 } == true
+        battery.text = if (level == null) "--" else "${if (charging) "⚡" else "🔋"} $level %"
+        battery.setTextColor(if (level != null && level <= 15 && !charging) AMBER else TEXT)
+    }
+
+    /** Shortcuts: the map app, what's playing, then the usual driving apps, five at most. */
+    private fun refreshShortcuts() {
+        val track = runCatching { NowPlaying.current(context) }.getOrNull()
+        musicPackage = track?.packageName
         val wanted = buildList {
             CarApps.mapApp(context)?.let { add(it) }
             track?.packageName?.let { pkg -> CarApps.forPackage(context, pkg)?.let { add(it) } }
@@ -338,26 +412,6 @@ class CarHome(
                 }, square(56).apply { topMargin = dp(8) })
             }
         }
-
-        if (AppSettings.dashWeather(context)) {
-            DashWeather.refreshIfStale(context) { main.post { refresh() } }
-            val w = DashWeather.latest
-            weather.text = if (w == null) "--°" else "${DashWeather.symbol(w.code, w.isDay)} ${w.tempC}°C"
-            weatherText.text = ui.getString(if (w == null) R.string.weather_loading else DashWeather.describe(w.code))
-        } else {
-            weather.text = "--°"
-            weatherText.text = ui.getString(R.string.weather_off)
-        }
-
-        val status = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val level = status?.let {
-            val l = it.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-            val s = it.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
-            if (l >= 0 && s > 0) l * 100 / s else null
-        }
-        val charging = status?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)?.let { it != 0 } == true
-        battery.text = if (level == null) "--" else "${if (charging) "⚡" else "🔋"} $level %"
-        battery.setTextColor(if (level != null && level <= 15 && !charging) AMBER else TEXT)
     }
 
     // --- small builders ---
@@ -412,8 +466,7 @@ class CarHome(
         const val SHORTCUTS = 5
         const val TICK_MS = 2_000L
         const val STALE_MS = 5_000L
-        val BG = Color.parseColor("#F20B0F16")
-        val BG_FADE = Color.parseColor("#D90B0F16")
+        val BG = Color.parseColor("#FF0B0F16")
         val CARD = Color.parseColor("#F21B2230")
         val TEXT = Color.parseColor("#F1F5F9")
         val MUTED = Color.parseColor("#A9B4C2")
