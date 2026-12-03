@@ -227,6 +227,9 @@ class QdTransport(
     @Volatile private var reads = 0
     @Volatile private var writeSince = 0L
     @Volatile private var carInfo = false
+    /** When the car sent its video settings (JSON cars), and whether it then asked for the picture. */
+    @Volatile private var videoArgsAt = 0L
+    @Volatile private var playing = false
     /** The car's first frame was 5A5A. */
     private var json = false
     private var appStatusResends = 0
@@ -353,6 +356,12 @@ class QdTransport(
                     logger.log("QD: the car is sending again")
                 }
                 if (tick % 10 == 0) logger.log("QD stats: reads=$reads videoFrames=$framesSent videoBytes=$videoBytes backlog=${backlog.get()}")
+                // Some plug-ins the car takes the video settings but never asks for the picture,
+                // and only a new connection gets it going: start that one now, not after 30 s.
+                if (!playing && videoArgsAt > 0 && System.currentTimeMillis() - videoArgsAt >= NO_PLAY_MS) {
+                    stop("the car never asked for the picture (${NO_PLAY_MS / 1000}s)")
+                    return
+                }
                 watchdog(System.currentTimeMillis(), startedAt, lastReadAt, reads > 0, carInfo, writeSince)?.let {
                     stop(it)
                     return
@@ -409,8 +418,10 @@ class QdTransport(
                 sendCmd("SPEECH_ARGS", JSONObject().put("EncodingType", 1).put("SampleRate", 16000)
                     .put("ChannelConfig", 1).put("AudioFormat", 16))
                 configure()
+                if (videoArgsAt == 0L) videoArgsAt = System.currentTimeMillis()
             }
             "VIDEO_CTRL" -> if (para.optInt("PlayStatus") == 1) {
+                playing = true
                 if (!configured) configure()
                 host.onDataStreamOpen(video)
             }
@@ -722,6 +733,8 @@ class QdTransport(
         private const val APP_STATUS_GAP_MS = 2_500L
         // Timings from Shams-eldin's Emgrand Auto, tuned on QDLink cars.
         private const val SILENT_CLOSE_MS = 15_000L
+        /** How long a JSON car may wait after its video settings before asking for the picture. */
+        private const val NO_PLAY_MS = 6_000L
         private const val STUCK_CLOSE_MS = 10_000L
         private const val STUCK_TALKING_CLOSE_MS = 20_000L
         private const val CAR_TALKING_MS = 5_000L
