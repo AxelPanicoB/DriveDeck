@@ -155,8 +155,20 @@ object CarShell {
         Adb(context).use { adb ->
             check(adb.connect("127.0.0.1", port)) { "connect refused" }
             val apk = context.applicationInfo.sourceDir
-            adb.openStream("shell:" + startCommand(apk, token(context))).use { stream ->
-                runCatching { stream.openInputStream().readBytes() }
+            // Closing the link before the shell has forked the helper kills it, so wait for its echo.
+            adb.openStream("shell:" + startCommand(apk, token(context)) + " echo AAB_LAUNCHED").use { stream ->
+                runCatching {
+                    val input = stream.openInputStream()
+                    val seen = StringBuilder()
+                    val buf = ByteArray(256)
+                    val deadline = System.currentTimeMillis() + 5_000
+                    while (System.currentTimeMillis() < deadline && "AAB_LAUNCHED" !in seen) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        seen.append(String(buf, 0, n))
+                    }
+                }
+                Thread.sleep(500)
             }
         }
         repeat(20) {
