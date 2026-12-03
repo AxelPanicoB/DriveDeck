@@ -123,6 +123,12 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|uiMode|navigation"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
 
+        <!-- Car apps mode: gives the car helper (with its token) the surface the phone apps show in. -->
+        <provider
+            android:name=".video.CarSurfaceProvider"
+            android:authorities="${applicationId}.carsurface"
+            android:exported="true" />
+
         <!-- Car apps mode: restarts the helper on the new version right after an update, not in the car. -->
         <receiver
             android:name=".shell.CarShellUpdateReceiver"

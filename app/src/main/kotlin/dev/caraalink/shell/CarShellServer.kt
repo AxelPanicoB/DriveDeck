@@ -45,6 +45,11 @@ object CarShellServer {
     private lateinit var displays: DisplayManager
 
     private var display: VirtualDisplay? = null
+    /** Phone apps open on this second display; AA Bridge draws it on the car screen next to its rail. */
+    private var appsDisplay: VirtualDisplay? = null
+    /** Where the apps display sits on the car screen; null while AA Bridge shows something else. */
+    @Volatile private var appsArea: android.graphics.Rect? = null
+    private var carDpi = 160
     private var encoder: CarVideoEncoder? = null
     @Volatile private var out: DataOutputStream? = null
     private var releaseDisplay: Runnable? = null
@@ -124,6 +129,10 @@ object CarShellServer {
                     launch(component, IntArray(4) { input.readInt() })
                 }
                 CarShell.OP_CLEAR_APPS -> clearApps()
+                CarShell.OP_APPS_AREA -> {
+                    val x = input.readInt(); val y = input.readInt(); val w = input.readInt(); val h = input.readInt()
+                    onMain { setAppsArea(x, y, w, h) }
+                }
                 CarShell.OP_STOP -> onMain { stopVideo() }
                 CarShell.OP_RESTART -> restart(input.readUTF())
                 CarShell.OP_PING -> synchronized(output) { output.writeByte(CarShell.MSG_PONG); output.flush() }
@@ -135,6 +144,7 @@ object CarShellServer {
     // --- display and video (main thread) ---
 
     private fun startVideo(w: Int, h: Int, dpi: Int, fps: Int, bitRate: Int, capFps: Boolean) {
+        carDpi = dpi
         releaseDisplay?.let { main.removeCallbacks(it) }
         encoder?.release()
         val enc = CarVideoEncoder(w, h, fps, bitRate, ::onFrame, ::log, capFps)
@@ -152,23 +162,23 @@ object CarShellServer {
             existing.surface = enc.inputSurface
             existing
         } else {
-            createDisplay(w, h, dpi, enc)
+            createDisplay(DISPLAY_NAME, w, h, dpi, enc.inputSurface)
         }
         display = vd
         send { it.writeByte(CarShell.MSG_DISPLAY); it.writeInt(vd?.display?.displayId ?: -1) }
     }
 
-    private fun createDisplay(w: Int, h: Int, dpi: Int, enc: CarVideoEncoder): VirtualDisplay? {
+    private fun createDisplay(name: String, w: Int, h: Int, dpi: Int, surface: android.view.Surface): VirtualDisplay? {
         val trusted = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or
             DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or
             DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or
             FLAG_SUPPORTS_TOUCH or FLAG_TRUSTED or FLAG_OWN_DISPLAY_GROUP or FLAG_ALWAYS_UNLOCKED or FLAG_OWN_FOCUS
         return try {
-            displays.createVirtualDisplay(DISPLAY_NAME, w, h, dpi, enc.inputSurface, trusted)
+            displays.createVirtualDisplay(name, w, h, dpi, surface, trusted)
         } catch (e: Exception) {
             log("trusted display refused, using a plain one: $e")
             runCatching {
-                displays.createVirtualDisplay(DISPLAY_NAME, w, h, dpi, enc.inputSurface,
+                displays.createVirtualDisplay(name, w, h, dpi, surface,
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or
                         DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or FLAG_SUPPORTS_TOUCH)
             }.getOrNull()
@@ -180,6 +190,8 @@ object CarShellServer {
         shown = null
         encoder?.release()
         encoder = null
+        appsArea = null
+        appsDisplay?.surface = null
         val vd = display ?: return
         vd.surface = null
         releaseDisplay?.let { main.removeCallbacks(it) }
@@ -194,6 +206,8 @@ object CarShellServer {
                         if (out == null && display === vd) {
                             vd.release()
                             display = null
+                            appsDisplay?.release()
+                            appsDisplay = null
                         }
                     }
                 }
@@ -232,11 +246,24 @@ object CarShellServer {
     // --- input ---
 
     private var downTime = 0L
+    /** Where the current gesture goes: display id and the offset to its own coordinates, fixed at touch down. */
+    private var touchTarget: Triple<Int, Float, Float>? = null
 
-    private fun touch(action: Int, x: Float, y: Float) {
-        val id = display?.display?.displayId ?: return
+    private fun touch(action: Int, carX: Float, carY: Float) {
         val now = SystemClock.uptimeMillis()
-        if (action == MotionEvent.ACTION_DOWN) downTime = now
+        if (action == MotionEvent.ACTION_DOWN) {
+            downTime = now
+            val area = appsArea
+            val apps = appsDisplay?.display?.displayId
+            touchTarget = if (area != null && apps != null && area.contains(carX.toInt(), carY.toInt())) {
+                Triple(apps, area.left.toFloat(), area.top.toFloat())
+            } else {
+                display?.display?.displayId?.let { Triple(it, 0f, 0f) }
+            }
+        }
+        val (id, dx, dy) = touchTarget ?: return
+        val x = carX - dx
+        val y = carY - dy
         val props = arrayOf(MotionEvent.PointerProperties().apply { this.id = 0; toolType = MotionEvent.TOOL_TYPE_FINGER })
         val coords = arrayOf(MotionEvent.PointerCoords().apply {
             this.x = x; this.y = y
@@ -249,7 +276,8 @@ object CarShellServer {
     }
 
     private fun key(code: Int) {
-        val id = display?.display?.displayId ?: return
+        // Back and the like are for the phone app on screen, if one is.
+        val id = (if (appsArea != null) appsDisplay?.display?.displayId else null) ?: display?.display?.displayId ?: return
         val now = SystemClock.uptimeMillis()
         for (action in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
             val event = KeyEvent(now, now, action, code, 0, 0, -1, 0, 0, InputDevice.SOURCE_KEYBOARD)
@@ -287,10 +315,15 @@ object CarShellServer {
     private val apps = java.util.concurrent.Executors.newSingleThreadExecutor()
     /** Bumped on every launch, so a newer one cuts short the checks on the window before it. */
     private val launches = java.util.concurrent.atomic.AtomicInteger()
+    /** Apps already allowed to follow the car screen's orientation. */
+    private val landscapeOk = mutableSetOf<String>()
 
     /** Opens [component] on the car display; with [bounds] (l, t, r, b) as a window there instead of full screen. */
     private fun launch(component: String, bounds: IntArray? = null) {
-        val id = display?.display?.displayId ?: return
+        val car = display?.display?.displayId ?: return
+        // Phone apps go on the apps display while AA Bridge shows it; AA Bridge's own screens stay on the car display.
+        val ours = component.startsWith(dev.caraalink.BuildConfig.APPLICATION_ID + "/")
+        val id = (if (!ours && appsArea != null) appsDisplay?.display?.displayId else null) ?: car
         val mine = launches.incrementAndGet()
         // Our own screen (no bounds) takes over: stop keeping an app window in place.
         shown = if (bounds != null) Shown(id, component, bounds, mine) else null
@@ -354,6 +387,10 @@ object CarShellServer {
     private fun open(displayId: Int, component: String, bounds: IntArray?, retry: Boolean = true, superseded: () -> Boolean) {
         // No floating windows left behind: HyperOS shrinks them to mini windows over whatever comes next.
         val pkg = component.substringBefore('/')
+        // Phone-only portrait apps (Uber, DiDi...) would sit in a narrow strip: let them take the car's landscape shape.
+        if (pkg != dev.caraalink.BuildConfig.APPLICATION_ID && landscapeOk.add(pkg)) {
+            run(listOf("am", "compat", "enable", "OVERRIDE_ANY_ORIENTATION_TO_USER", pkg))
+        }
         tasks(displayId).filter { it.freeform && pkg !in it.packages }.forEach { run(listOf("am", "stack", "remove", it.id)) }
         val args = mutableListOf("am", "start", "--display", displayId.toString())
         // Full screen unless asked otherwise: HyperOS leaves full-screen apps alone (Recents on the phone minimizes windows).
@@ -465,6 +502,52 @@ object CarShellServer {
         System.exit(0)
     }
 
+    // --- the apps display ---
+
+    /** Puts the apps display at ([x], [y]) [w]x[h] on the car screen, drawing into AA Bridge's surface there; [w] 0 hides it. */
+    private fun setAppsArea(x: Int, y: Int, w: Int, h: Int) {
+        if (w <= 0 || h <= 0) {
+            appsArea = null
+            appsDisplay?.surface = null
+            return
+        }
+        val surface = appsSurface() ?: return log("apps area: AA Bridge gave no surface")
+        val vd = appsDisplay
+        if (vd == null) {
+            appsDisplay = createDisplay(APPS_DISPLAY_NAME, w, h, carDpi, surface)
+            log("apps display ${appsDisplay?.display?.displayId} ${w}x$h at $x,$y")
+        } else {
+            if (vd.display.mode.physicalWidth != w || vd.display.mode.physicalHeight != h) vd.resize(w, h, carDpi)
+            vd.surface = surface
+        }
+        appsArea = if (appsDisplay != null) android.graphics.Rect(x, y, x + w, y + h) else null
+    }
+
+    /** Asks AA Bridge (through its token-guarded provider) for the surface its car screen shows the apps in. */
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
+    private fun appsSurface(): android.view.Surface? = runCatching {
+        val authority = dev.caraalink.BuildConfig.APPLICATION_ID + ".carsurface"
+        val am = Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null)!!
+        val binder = android.os.Binder()
+        val get = am.javaClass.methods.first { it.name == "getContentProviderExternal" && it.parameterTypes.size == 4 }
+        val holder = get.invoke(am, authority, 0, binder, "aabridge") ?: error("provider not found")
+        try {
+            val provider = holder.javaClass.getField("provider").get(holder)!!
+            val call = provider.javaClass.methods.first {
+                it.name == "call" && it.parameterTypes.size == 5 && it.parameterTypes[0] == android.content.AttributionSource::class.java
+            }
+            val who = android.content.AttributionSource.Builder(android.os.Process.myUid()).setPackageName("com.android.shell").build()
+            val result = call.invoke(provider, who, authority, "surface", token, null) as android.os.Bundle?
+            result?.classLoader = android.view.Surface::class.java.classLoader
+            @Suppress("DEPRECATION")
+            result?.getParcelable<android.view.Surface>("surface")
+        } finally {
+            runCatching {
+                am.javaClass.methods.first { it.name == "removeContentProviderExternalAsUser" }.invoke(am, authority, binder, 0)
+            }
+        }
+    }.onFailure { log("apps surface: ${it.cause ?: it}") }.getOrNull()
+
     // --- shell-side context ---
 
     @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
@@ -483,6 +566,7 @@ object CarShellServer {
     }
 
     private const val DISPLAY_NAME = "AA Bridge car"
+    private const val APPS_DISPLAY_NAME = "AA Bridge apps"
     private const val KEEP_DISPLAY_MS = 30_000L
     private const val XIAOMI_FREEFORM_SCALE = 0.7f
     private const val WATCH_MS = 2_000L

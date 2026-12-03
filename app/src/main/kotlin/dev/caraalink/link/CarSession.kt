@@ -446,12 +446,14 @@ class CarSession(
                 if (bounds != null) remote?.launchAt(component, bounds) else remote?.launch(component)
             }
             display.appClear = { remote?.clearApps() }
+            display.appsArea = { area -> remote?.appsArea(area) }
             display.appBack = { remote?.key(android.view.KeyEvent.KEYCODE_BACK) }
             display.hostLauncher = { remote?.launch("${context.packageName}/${dev.caraalink.video.CarHostActivity::class.java.name}") }
             display.attachExternal(enc.display!!)
         } else {
             display.appLauncher = null
             display.appClear = null
+            display.appsArea = null
             display.appBack = null
             display.hostLauncher = null
             display.attach((enc as CarVideoEncoder).inputSurface, config.encodeWidth, config.encodeHeight)

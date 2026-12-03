@@ -1,15 +1,13 @@
 package dev.caraalink.video
 
 import android.annotation.SuppressLint
-import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.location.Location
 import android.location.LocationListener
@@ -22,9 +20,10 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Display
 import android.view.Gravity
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -38,29 +37,29 @@ import dev.caraalink.settings.AppSettings
 import kotlin.math.roundToInt
 
 /**
- * Car apps mode frame, like Android Auto's: a rail always on the left (clock,
- * speed, app shortcuts, all apps / home), and on the home screen a column on
- * the right (music with its cover, weather and battery) with the navigation
- * app live between the two. Phone apps open in the space right of the rail.
- * These are overlay windows over the apps; the app drawer comes on demand.
+ * Car apps mode screen, like Android Auto's: a rail always on the left (clock,
+ * speed, app shortcuts, all apps / home), the phone apps right of it in an
+ * area of their own (the helper's apps display, drawn into [apps]), and on the
+ * home screen a column on the right (music with its cover, weather, battery).
+ * Lives inside [CarHostActivity]; the app drawer opens over everything.
  */
 class CarHome(
     private val context: Context,
     private val display: Display,
     private val onOpenApp: (CarApp) -> Unit,
-    private val onOpenAa: () -> Unit,
     private val onHome: () -> Unit,
     private val onBack: () -> Unit,
+    /** Where the apps area sits on the car screen now, or null once it's gone. */
+    private val onAppsArea: (Rect?) -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val logger = DiagnosticLogger(context, "car-home")
     private val ui = context.createDisplayContext(display)
     private val locations = context.getSystemService(LocationManager::class.java)
-    private var railWindow: Dialog? = null
-    private var columnWindow: Dialog? = null
-    private var drawer: Dialog? = null
+    private var drawer: View? = null
     /** A phone app is open: the rail has Back and Home, and there's no column. */
     private var appMode = false
+    private var running = false
 
     private lateinit var speed: TextView
     private lateinit var topButton: TextView
@@ -75,6 +74,8 @@ class CarHome(
     private lateinit var weather: TextView
     private lateinit var weatherText: TextView
     private lateinit var battery: TextView
+    private lateinit var columnView: View
+    private lateinit var apps: SurfaceView
     private var lastFix = 0L
     private var shownArt: Bitmap? = null
     private var shownShortcuts = ""
@@ -88,27 +89,38 @@ class CarHome(
     }
     private val gps = LocationListener { onLocation(it) }
 
-    val showing: Boolean get() = railWindow != null
     val displayId: Int get() = display.displayId
-
     val width: Int get() = display.mode.physicalWidth.takeIf { it > 0 } ?: 1760
     val height: Int get() = display.mode.physicalHeight.takeIf { it > 0 } ?: 720
-    /** Car pixels the rail takes on the left; apps go right of it. */
-    val railWidth: Int get() = dp(RAIL)
-    /** Car pixels the column takes on the right of the home screen. */
-    val columnWidth: Int get() = minOf(dp(COLUMN), width * 2 / 5)
+    private val railWidth: Int get() = dp(RAIL)
+    private val columnWidth: Int get() = minOf(dp(COLUMN), width * 2 / 5)
+
+    /** Whether the apps area is up, so an app opened now shows at once. */
+    var appsReady = false
+        private set
+
+    /** The whole screen; built once, put into the host activity each time it shows. */
+    val root: FrameLayout by lazy { build() }
 
     /** The home screen: rail and column, the map between them. */
-    fun showHome() = show(app = false)
+    fun showHome() = setMode(app = false)
 
-    /** A phone app is open: only the rail, with Back and Home. */
-    fun showApp() = show(app = true)
+    /** A phone app is open: only the rail, with Back and Home; the app takes the rest. */
+    fun showApp() = setMode(app = true)
 
     @SuppressLint("MissingPermission")
-    private fun show(app: Boolean) {
+    private fun setMode(app: Boolean) {
         closeDrawer()
-        if (railWindow == null) {
-            railWindow = overlay(rail(), Gravity.START or Gravity.TOP, railWidth, ViewGroup.LayoutParams.MATCH_PARENT)
+        appMode = app
+        columnView.visibility = if (app) View.GONE else View.VISIBLE
+        apps.layoutParams = (apps.layoutParams as FrameLayout.LayoutParams).apply {
+            leftMargin = railWidth
+            width = this@CarHome.width - railWidth - if (app) 0 else columnWidth
+        }
+        topButton.visibility = if (app) View.VISIBLE else View.GONE
+        bottomButton.text = if (app) "⌂" else "▦"
+        if (!running) {
+            running = true
             main.removeCallbacks(tick)
             main.postDelayed(tick, TICK_MS)
             runCatching {
@@ -117,54 +129,41 @@ class CarHome(
                 }
             }
         }
-        appMode = app
-        if (app) {
-            columnWindow?.let { runCatching { it.dismiss() } }
-            columnWindow = null
-        } else if (columnWindow == null) {
-            columnWindow = overlay(column(), Gravity.END or Gravity.TOP, columnWidth, ViewGroup.LayoutParams.MATCH_PARENT)
-            shownArt = null
-        }
-        // Back while an app is open; on the home screen nothing (no Android Auto needed here).
-        topButton.text = "←"
-        topButton.setTextColor(TEXT)
-        (topButton.background as GradientDrawable).setColor(CARD)
-        topButton.visibility = if (app) View.VISIBLE else View.GONE
-        bottomButton.text = if (app) "⌂" else "▦"
+        shownArt = null
         refresh()
     }
 
-    /** Takes everything down (Android Auto or one of our screens takes the car display). */
+    /** Stops the live updates (another car screen takes over). */
     fun hide() {
+        running = false
         main.removeCallbacksAndMessages(null)
         runCatching { locations?.removeUpdates(gps) }
         closeDrawer()
-        listOfNotNull(railWindow, columnWindow).forEach { runCatching { it.dismiss() } }
-        railWindow = null
-        columnWindow = null
-        shownShortcuts = ""
-        shownArt = null
     }
 
-    // --- the windows ---
-
-    private fun overlay(content: View, gravity: Int, width: Int, height: Int, focus: Boolean = false): Dialog {
-        val d = object : Dialog(ui, 0) {}
-        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
-        d.setContentView(content)
-        d.setCancelable(false)
-        d.window?.apply {
-            setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setFormat(PixelFormat.TRANSLUCENT)
-            setLayout(width, height)
-            setGravity(gravity)
-            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
-            if (!focus) addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-        }
-        d.show()
-        return d
+    private fun build(): FrameLayout {
+        val root = FrameLayout(ui).apply { setBackgroundColor(BG) }
+        apps = SurfaceView(ui)
+        apps.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) = Unit
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, w: Int, h: Int) {
+                CarSurfaceProvider.appsSurface = holder.surface
+                appsReady = true
+                onAppsArea(Rect(railWidth, 0, railWidth + w, h))
+            }
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                appsReady = false
+                CarSurfaceProvider.appsSurface = null
+                onAppsArea(null)
+            }
+        })
+        root.addView(apps, FrameLayout.LayoutParams(width - railWidth - columnWidth, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+            leftMargin = railWidth
+        })
+        root.addView(rail(), FrameLayout.LayoutParams(railWidth, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START))
+        columnView = column()
+        root.addView(columnView, FrameLayout.LayoutParams(columnWidth, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END))
+        return root
     }
 
     /** Left rail: clock and speed, Android Auto, the apps in use, and all apps at the bottom. */
@@ -185,7 +184,7 @@ class CarHome(
         })
         speed = label("--", 13f, MUTED).apply { gravity = Gravity.CENTER }
         rail.addView(speed)
-        topButton = roundButton("AA", ACCENT, Color.BLACK, 16f) {
+        topButton = roundButton("←", CARD, TEXT, 24f) {
             logger.log("rail: back")
             onBack()
         }
@@ -309,11 +308,13 @@ class CarHome(
         }
         page.addView(ScrollView(ui).apply { addView(grid) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        drawer = overlay(page, Gravity.FILL, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, focus = true)
+        page.isClickable = true
+        root.addView(page, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        drawer = page
     }
 
     private fun closeDrawer() {
-        drawer?.let { runCatching { it.dismiss() } }
+        drawer?.let { (it.parent as? ViewGroup)?.removeView(it) }
         drawer = null
     }
 
@@ -348,7 +349,7 @@ class CarHome(
     }
 
     private fun refresh() {
-        if (!showing) return
+        if (!running) return
         refreshShortcuts()
         if (SystemClock.elapsedRealtime() - lastFix > STALE_MS) speed.text = "-- km/h"
         if (appMode) return
