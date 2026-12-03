@@ -479,6 +479,14 @@ class CarHome(
     }
 
     private fun openMusicApp() {
+        if (!NowPlaying.hasAccess(context)) {
+            // Without notification access we can't see the song: open that setting on the phone.
+            logger.log("music card: no notification access, opening the setting on the phone")
+            runCatching {
+                context.startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            return
+        }
         val pkg = musicPackage ?: runCatching { NowPlaying.current(context) }.getOrNull()?.packageName
             ?: return logger.log("music card: nothing playing, no app to open")
         val app = CarApps.forPackage(context, pkg) ?: return logger.log("music card: $pkg has no screen to open")
@@ -493,8 +501,9 @@ class CarHome(
         if (appMode) return
 
         val track = runCatching { NowPlaying.current(context) }.getOrNull()
-        setIfChanged(musicTitle, track?.title ?: ui.getString(R.string.dash_music))
-        setIfChanged(musicArtist, track?.artist ?: "")
+        val access = NowPlaying.hasAccess(context)
+        setIfChanged(musicTitle, track?.title ?: ui.getString(if (access) R.string.dash_music else R.string.car_music_no_access))
+        setIfChanged(musicArtist, track?.artist ?: if (access) "" else ui.getString(R.string.car_music_no_access_hint))
         playButton.text = if (track?.playing == true) "❚❚" else "▶"
         val art = track?.art
         if (art !== shownArt) {

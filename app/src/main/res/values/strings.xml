@@ -183,6 +183,8 @@
     <string name="settings_weather_body">From Open-Meteo, using your approximate location (about 1 km)</string>
     <string name="dash_aa_short">Android Auto</string>
     <string name="car_all_apps">All apps</string>
+    <string name="car_music_no_access">Tap to see your music</string>
+    <string name="car_music_no_access_hint">On the phone, allow DriveDeck notification access</string>
     <string name="car_split_pick">Pick the app for the other side</string>
     <string name="settings_car_apps">Phone apps on the car screen</string>
     <string name="settings_car_apps_body">Maps, YouTube, Uber… open on the car screen while your phone stays free. Beta.</string>
