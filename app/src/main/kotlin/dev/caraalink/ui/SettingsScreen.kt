@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
@@ -156,6 +157,21 @@ private fun VideoGroup() {
             painterResource(R.drawable.ic_car), stringResource(R.string.settings_aa_size),
             supporting = sizeLabels[size],
         ) { picking = true }
+        // Notification access, only to show the song title on the car dashboard.
+        var songAccess by remember { mutableStateOf(dev.caraalink.service.NowPlaying.hasAccess(context)) }
+        val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+        androidx.compose.runtime.LaunchedEffect(lifecycle) {
+            lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                songAccess = dev.caraalink.service.NowPlaying.hasAccess(context)
+            }
+        }
+        SettingsRow(
+            rememberVectorPainter(Icons.Rounded.Info), stringResource(R.string.settings_song),
+            supporting = stringResource(if (songAccess) R.string.settings_song_on else R.string.settings_song_off),
+        ) {
+            if (!songAccess) android.widget.Toast.makeText(context, R.string.settings_song_hint, android.widget.Toast.LENGTH_LONG).show()
+            context.startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
     }
     if (picking) {
         AlertDialog(

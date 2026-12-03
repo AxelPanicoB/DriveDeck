@@ -89,6 +89,10 @@
     <string name="dash_paused">En pausa</string>
     <string name="dash_bt_on">Audio Bluetooth ✓</string>
     <string name="dash_bt_off">Sin audio Bluetooth</string>
+    <string name="settings_song">Nombre de la canción en el carro</string>
+    <string name="settings_song_on">Activado</string>
+    <string name="settings_song_off">Desactivado: toca y permite el acceso a notificaciones de AA Bridge</string>
+    <string name="settings_song_hint">Activa AA Bridge. Solo lee el nombre de la canción; no guarda notificaciones.</string>
     <string name="settings_reconnecting">Reconectando Android Auto con el nuevo ajuste…</string>
     <string name="help_blank_q">La pantalla del carro no muestra nada</string>
     <string name="help_blank_a">Revisa el cable USB y asegúrate de que el servidor de Android Auto esté activo: abre Android Auto, toca ⋮ e Iniciar servidor de unidad principal.</string>

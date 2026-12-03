@@ -94,6 +94,10 @@
     <string name="dash_paused">Paused</string>
     <string name="dash_bt_on">Bluetooth audio ✓</string>
     <string name="dash_bt_off">No Bluetooth audio</string>
+    <string name="settings_song">Song name in the car</string>
+    <string name="settings_song_on">On</string>
+    <string name="settings_song_off">Off: tap and allow AA Bridge notification access</string>
+    <string name="settings_song_hint">Turn on AA Bridge. It only reads the song title; no notifications are kept.</string>
     <string name="settings_reconnecting">Reconnecting Android Auto with the new setting…</string>
     <string name="help_blank_q">The car screen shows nothing</string>
     <string name="help_blank_a">Check the USB cable, then make sure Android Auto\'s server is running: open Android Auto, tap ⋮, Start head unit server.</string>

@@ -51,6 +51,7 @@ class CarDashboard(
     private lateinit var battery: TextView
     private lateinit var bluetooth: TextView
     private lateinit var playState: TextView
+    private lateinit var songTitle: TextView
     private lateinit var playButton: TextView
     private var lastFix = 0L
 
@@ -149,9 +150,11 @@ class CarDashboard(
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
         background = round(SURFACE, 24)
-        addView(label(context.getString(R.string.dash_music), 22f, TEXT, bold = true))
-        playState = label("", 17f, MUTED)
-        addView(playState)
+        setPadding(dp(20), 0, dp(20), 0)
+        songTitle = oneLine(label(context.getString(R.string.dash_music), 22f, TEXT, bold = true))
+        addView(songTitle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        playState = oneLine(label("", 17f, MUTED))
+        addView(playState, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val buttons = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -215,9 +218,25 @@ class CarDashboard(
         bluetooth.text = context.getString(if (bt) R.string.dash_bt_on else R.string.dash_bt_off)
         bluetooth.setTextColor(if (bt) ACCENT else AMBER)
 
-        val playing = audio?.isMusicActive == true
-        playState.text = context.getString(if (playing) R.string.dash_playing else R.string.dash_paused)
+        val track = dev.caraalink.service.NowPlaying.current(context)
+        val playing = track?.playing == true || audio?.isMusicActive == true
+        val state = context.getString(if (playing) R.string.dash_playing else R.string.dash_paused)
+        setIfChanged(songTitle, track?.title ?: context.getString(R.string.dash_music))
+        setIfChanged(playState, track?.artist ?: state)
         playButton.text = if (playing) "⏸" else "▶"
+    }
+
+    /** Long song names scroll instead of wrapping out of the card. */
+    private fun oneLine(view: TextView) = view.apply {
+        isSingleLine = true
+        ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
+        marqueeRepeatLimit = -1
+        isSelected = true
+    }
+
+    /** Re-setting the same text would restart the marquee every tick. */
+    private fun setIfChanged(view: TextView, text: String) {
+        if (view.text.toString() != text) view.text = text
     }
 
     private fun chip() = label("", 18f, TEXT, bold = true).apply {
