@@ -155,4 +155,23 @@
     <string name="settings_car_photo_saved">Foto guardada; se verá la próxima vez que cambie la pantalla del carro</string>
     <string name="settings_weather">Clima</string>
     <string name="settings_weather_body">De Open-Meteo, con tu ubicación aproximada (como 1 km)</string>
+    <string name="dash_aa_short">Android Auto</string>
+    <string name="settings_car_apps">Apps del celular en el carro</string>
+    <string name="settings_car_apps_body">Maps, YouTube, Uber… se abren en la pantalla del carro y tu celular queda libre. Beta.</string>
+    <string name="settings_car_apps_pair">Vincular con depuración inalámbrica</string>
+    <string name="settings_car_apps_pair_body">Una sola vez. Luego abre Opciones de desarrollador → Depuración inalámbrica → Vincular dispositivo con código, y escribe el código en la notificación de AA Bridge.</string>
+    <string name="settings_car_apps_start">Encender apps en el carro</string>
+    <string name="settings_car_apps_running">Funcionando hasta que reinicies el celular</string>
+    <string name="settings_car_apps_stopped">Apagado. Tras cada reinicio: depuración inalámbrica activada, Wi-Fi conectado y toca aquí.</string>
+    <string name="settings_car_apps_starting">Encendiendo…</string>
+    <string name="car_apps_channel">Apps en el carro</string>
+    <string name="car_apps_pair_title">Código de vinculación para AA Bridge</string>
+    <string name="car_apps_pair_text">En Depuración inalámbrica toca Vincular dispositivo con código y escribe aquí los 6 dígitos.</string>
+    <string name="car_apps_pair_action">Escribir código</string>
+    <string name="car_apps_pair_hint">Código de 6 dígitos</string>
+    <string name="car_apps_pairing">Vinculando…</string>
+    <string name="car_apps_paired">Vinculado. Encendiendo apps en el carro…</string>
+    <string name="car_apps_pair_failed">No se pudo vincular: %1$s. Inténtalo con un código nuevo.</string>
+    <string name="car_apps_started">Apps en el carro encendidas hasta que reinicies el celular.</string>
+    <string name="car_apps_start_failed">No se pudo encender: %1$s</string>
 </resources>

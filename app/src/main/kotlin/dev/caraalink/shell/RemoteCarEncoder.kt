@@ -1,0 +1,74 @@
+package dev.caraalink.shell
+
+import android.content.Context
+import android.hardware.display.DisplayManager
+import android.view.Display
+import dev.caraalink.video.CarEncoder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * The car's video when car apps mode is on: [CarShellServer] owns the
+ * display and the encoder, this side only forwards its frames and the
+ * driver's touches. [display] is the car display, once [start] returns.
+ */
+class RemoteCarEncoder(
+    private val context: Context,
+    override val width: Int,
+    override val height: Int,
+    private val dpi: Int,
+    private val fps: Int,
+    private val bitRate: Int,
+    private val capFps: Boolean,
+    private val onFrame: (data: ByteArray, isConfig: Boolean, isKey: Boolean) -> Unit,
+    private val log: (String) -> Unit,
+) : CarEncoder {
+
+    private var client: CarShell.Client? = null
+    var display: Display? = null
+        private set
+
+    override fun start() {
+        val c = CarShell.Client.open(context) ?: error("car apps helper not running")
+        client = c
+        val got = CountDownLatch(1)
+        var id = -1
+        Thread({
+            c.readLoop(
+                onDisplay = { id = it; got.countDown() },
+                onFrame = onFrame,
+                onLog = { log("helper: $it") },
+            )
+            got.countDown()
+        }, "car-shell-read").start()
+        c.startVideo(width, height, dpi, fps, bitRate, capFps)
+        if (!got.await(5, TimeUnit.SECONDS) || id < 0) {
+            c.close()
+            error("car apps helper gave no display")
+        }
+        // The new display reaches this process's DisplayManager a moment later.
+        val dm = context.getSystemService(DisplayManager::class.java)
+        repeat(40) {
+            dm.getDisplay(id)?.let { display = it; return }
+            Thread.sleep(50)
+        }
+        c.close()
+        error("car display $id not visible to the app")
+    }
+
+    val alive: Boolean get() = client?.closed == false
+
+    override fun requestKeyFrame() { client?.requestKeyFrame() }
+
+    fun touch(action: Int, x: Float, y: Float) { client?.touch(action, x, y) }
+
+    fun key(code: Int) { client?.key(code) }
+
+    fun launch(component: String) { client?.launch(component) }
+
+    override fun release() {
+        client?.stopVideo()
+        client?.close()
+        client = null
+    }
+}

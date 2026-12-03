@@ -84,6 +84,7 @@ fun SettingsScreen(onBack: () -> Unit, onHelp: () -> Unit, onAbout: () -> Unit, 
         WirelessCarRow()
         VideoGroup()
         CarHomeGroup()
+        CarAppsGroup()
         DashGroup {
             SettingsRow(rememberVectorPainter(Icons.Rounded.Refresh), stringResource(R.string.settings_updates)) {
                 UpdateChecker.checkNow(context, manual = true)
@@ -302,6 +303,74 @@ private fun CarHomeGroup() {
                 }) { Text(stringResource(R.string.settings_car_photo_remove)) }
             },
         )
+    }
+}
+
+/** Car apps mode: on/off, one-time pairing, and starting the helper after each phone restart. */
+@Composable
+private fun CarAppsGroup() {
+    val context = LocalContext.current
+    var on by remember { mutableStateOf(AppSettings.carApps(context)) }
+    var paired by remember { mutableStateOf(dev.caraalink.shell.CarShell.isPaired(context)) }
+    var running by remember { mutableStateOf<Boolean?>(null) }
+    var starting by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.LaunchedEffect(owner) {
+        owner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (true) {
+                paired = dev.caraalink.shell.CarShell.isPaired(context)
+                running = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { dev.caraalink.shell.CarShell.isRunning(context) }
+                kotlinx.coroutines.delay(3_000)
+            }
+        }
+    }
+    Text(
+        stringResource(R.string.settings_car_apps).uppercase(), color = Dash.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 28.dp, top = 12.dp, bottom = 2.dp),
+    )
+    DashGroup {
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            headlineContent = { Text(stringResource(R.string.settings_car_apps), style = MaterialTheme.typography.bodyLarge) },
+            supportingContent = { Text(stringResource(R.string.settings_car_apps_body), color = Dash.Muted) },
+            leadingContent = { Icon(painterResource(R.drawable.ic_car), contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            trailingContent = {
+                Switch(checked = on, onCheckedChange = {
+                    on = it
+                    AppSettings.setCarApps(context, it)
+                })
+            },
+        )
+        if (on) {
+            SettingsRow(
+                rememberVectorPainter(Icons.Rounded.Refresh), stringResource(R.string.settings_car_apps_pair),
+                supporting = stringResource(R.string.settings_car_apps_pair_body),
+            ) { dev.caraalink.shell.CarShellPairing.begin(context) }
+            if (paired) {
+                SettingsRow(
+                    painterResource(R.drawable.ic_tune), stringResource(R.string.settings_car_apps_start),
+                    supporting = stringResource(
+                        when {
+                            starting -> R.string.settings_car_apps_starting
+                            running == true -> R.string.settings_car_apps_running
+                            else -> R.string.settings_car_apps_stopped
+                        },
+                    ),
+                ) {
+                    if (starting) return@SettingsRow
+                    starting = true
+                    scope.launch {
+                        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { dev.caraalink.shell.CarShell.start(context) }
+                        starting = false
+                        running = result.isSuccess
+                        val text = if (result.isSuccess) context.getString(R.string.car_apps_started)
+                        else context.getString(R.string.car_apps_start_failed, result.exceptionOrNull()?.message ?: "?")
+                        android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
     }
 }
 

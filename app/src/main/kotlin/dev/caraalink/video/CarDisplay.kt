@@ -22,11 +22,16 @@ class CarDisplay(
     private val context: Context,
     private val onOpenAa: () -> Unit,
 ) {
-    enum class Mode { STATUS, AA }
+    enum class Mode { STATUS, AA, APP }
 
     private val main = Handler(Looper.getMainLooper())
     private val logger = DiagnosticLogger(context, "car-display")
     private var carDisplay: VirtualDisplay? = null
+    /** Car apps mode: the helper's display, which we draw on but don't own. */
+    private var external: Display? = null
+    /** Car apps mode: opens a phone app on the car display, and sends it Back. */
+    @Volatile var appLauncher: ((CarApp) -> Unit)? = null
+    @Volatile var appBack: (() -> Unit)? = null
     private var presentation: Presentation? = null
     @Volatile var mode = Mode.STATUS
         private set
@@ -37,7 +42,8 @@ class CarDisplay(
 
     /** Point the car display at a (new) encoder surface of [w]x[h]. */
     fun attach(surface: Surface, w: Int, h: Int) = main.post {
-        val dpi = (minOf(w, h) / 720f * 213).toInt().coerceIn(120, 320)
+        external = null
+        val dpi = dpiFor(w, h)
         val existing = carDisplay
         if (existing == null) {
             val dm = context.getSystemService(DisplayManager::class.java)
@@ -48,6 +54,28 @@ class CarDisplay(
             existing.surface = surface
         }
         showCurrent()
+    }
+
+    /** Car apps mode: show everything on the helper's [display] instead of a display of our own. */
+    fun attachExternal(display: Display) = main.post {
+        carDisplay?.release()
+        carDisplay = null
+        if (external?.displayId != display.displayId) presentation?.dismiss()
+        if (external?.displayId != display.displayId) presentation = null
+        external = display
+        showCurrent()
+    }
+
+    /** Opens [app] on the car screen, with the small Home/Back pill over it. */
+    fun openApp(app: CarApp) = main.post {
+        val display = external ?: return@post
+        val launch = appLauncher ?: return@post
+        logger.log("open app ${app.packageName}")
+        mode = Mode.APP
+        presentation?.dismiss()
+        presentation = CarAppBar(context, display, onHome = { showStatus(screen) }, onBack = { appBack?.invoke() })
+            .also { it.show() }
+        launch(app)
     }
 
     fun showStatus(screen: CarScreen) = main.post {
@@ -85,14 +113,15 @@ class CarDisplay(
     private var aaOnTouch: ((pointers: List<Triple<Int, Int, Int>>, actionIndex: Int, action: Int) -> Unit)? = null
 
     private fun showCurrent() {
-        val display = carDisplay?.display ?: return
+        val display = carDisplay?.display ?: external ?: return
         presentation?.dismiss()
         presentation = try {
             when {
                 mode == Mode.AA && aaVideoSize != null -> aaPresentation(display)
                 else -> {
                     mode = Mode.STATUS
-                    CarStatusPresentation(context, display, screen, onOpenAa)
+                    val apps = if (appLauncher != null && external != null) CarApps.load(context) else emptyList()
+                    CarStatusPresentation(context, display, screen, onOpenAa, apps = apps, onOpenApp = { openApp(it) })
                 }
             }.also { it.show() }
         } catch (e: WindowManager.InvalidDisplayException) {
@@ -129,5 +158,11 @@ class CarDisplay(
         presentation = null
         carDisplay?.release()
         carDisplay = null
+        external = null
+    }
+
+    companion object {
+        /** The car display's density: 213 dpi at 720 px tall, scaled, so the home screen is the same size on every car. */
+        fun dpiFor(w: Int, h: Int) = (minOf(w, h) / 720f * 213).toInt().coerceIn(120, 320)
     }
 }

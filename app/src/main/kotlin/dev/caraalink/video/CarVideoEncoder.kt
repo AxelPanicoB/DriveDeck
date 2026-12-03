@@ -14,9 +14,18 @@ import android.view.Surface
  * home screen or Android Auto) comes out as Annex-B NAL units,
  * which is what the head unit's mirror data channel carries.
  */
+/** What CarSession needs from whichever encoder feeds the car: this one, or the car apps helper's. */
+interface CarEncoder {
+    val width: Int
+    val height: Int
+    fun start()
+    fun requestKeyFrame()
+    fun release()
+}
+
 class CarVideoEncoder(
-    val width: Int,
-    val height: Int,
+    override val width: Int,
+    override val height: Int,
     private val fps: Int,
     private val bitRate: Int,
     private val onFrame: (data: ByteArray, isConfig: Boolean, isKey: Boolean) -> Unit,
@@ -24,14 +33,14 @@ class CarVideoEncoder(
     private val log: (String) -> Unit,
     /** Drop frames above [fps] before encoding (performance mode), instead of only hinting the rate. */
     private val capFps: Boolean = false,
-) {
+) : CarEncoder {
     private val thread = HandlerThread("CarVideoEncoder", Process.THREAD_PRIORITY_URGENT_DISPLAY).also { it.start() }
     private val codec: MediaCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
     lateinit var inputSurface: Surface
         private set
     @Volatile private var released = false
 
-    fun start() {
+    override fun start() {
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, bitRate)
@@ -95,12 +104,12 @@ class CarVideoEncoder(
         log("encoder started: ${codec.name} ${width}x$height ${fps}fps ${bitRate}bps")
     }
 
-    fun requestKeyFrame() {
+    override fun requestKeyFrame() {
         if (released) return
         runCatching { codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }) }
     }
 
-    fun release() {
+    override fun release() {
         if (released) return
         released = true
         runCatching { codec.stop() }

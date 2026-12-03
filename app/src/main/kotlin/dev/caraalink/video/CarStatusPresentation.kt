@@ -29,6 +29,9 @@ class CarStatusPresentation(
     private val onOpenAa: () -> Unit,
     /** Which payment the support page shows; Developer tools overrides it to capture both. */
     private val egypt: Boolean = dev.caraalink.support.SupportAsk.inEgypt(context),
+    /** Car apps mode: the phone apps the home screen offers, and what a tap on one does. */
+    private val apps: List<CarApp> = emptyList(),
+    private val onOpenApp: (CarApp) -> Unit = {},
 ) : Presentation(context, display) {
 
     private var dashboard: CarDashboard? = null
@@ -57,7 +60,7 @@ class CarStatusPresentation(
                     context, R.string.car_not_responding_title to R.string.car_not_responding_body,
                     menuHint(R.string.menu_stop_server, R.string.menu_start_server), null,
                 )
-                else -> CarDashboard(context, null, null, onOpenAa)
+                else -> CarDashboard(context, null, null, onOpenAa, apps, onOpenApp)
             }
             dashboard = board
             setContentView(board.build())

@@ -34,7 +34,9 @@ class CarSession(
     private var transport: CarTransport? = null
     private var config: CaptureConfig? = null
     private var lastBitRate: Int = -1
-    private var encoder: CarVideoEncoder? = null
+    private var encoder: dev.caraalink.video.CarEncoder? = null
+    /** Set while car apps mode drives the car screen through the helper. */
+    private val remote get() = encoder as? dev.caraalink.shell.RemoteCarEncoder
     private var pxc: PxcChannel? = null
     private val features = CarFeatures(context)
     private val display = CarDisplay(context, onOpenAa = { openAndroidAuto() })
@@ -422,12 +424,15 @@ class CarSession(
         lastBitRate = bitRate
         encoder?.release()
         if (perf) logger.log("performance mode: video ${fps}fps ${bitRate / 1000}kbps (car asked ${carFps}fps ${carBitRate / 1000}kbps)")
-        val enc = CarVideoEncoder(config.encodeWidth, config.encodeHeight, fps, bitRate, ::onEncodedFrame, logger::log, capFps = perf)
-        try {
-            enc.start()
-        } catch (e: Exception) {
-            logger.log("encoder start failed: $e")
-            return
+        val enc = startRemoteEncoder(config, fps, bitRate, perf) ?: run {
+            val local = CarVideoEncoder(config.encodeWidth, config.encodeHeight, fps, bitRate, ::onEncodedFrame, logger::log, capFps = perf)
+            try {
+                local.start()
+            } catch (e: Exception) {
+                logger.log("encoder start failed: $e")
+                return
+            }
+            local
         }
         synchronized(frameLock) {
             codecConfig = null
@@ -435,7 +440,15 @@ class CarSession(
             pullQueue.clear()
         }
         encoder = enc
-        display.attach(enc.inputSurface, config.encodeWidth, config.encodeHeight)
+        if (enc is dev.caraalink.shell.RemoteCarEncoder) {
+            display.appLauncher = { app -> remote?.launch(app.component.flattenToString()) }
+            display.appBack = { remote?.key(android.view.KeyEvent.KEYCODE_BACK) }
+            display.attachExternal(enc.display!!)
+        } else {
+            display.appLauncher = null
+            display.appBack = null
+            display.attach((enc as CarVideoEncoder).inputSurface, config.encodeWidth, config.encodeHeight)
+        }
         // First point the car display exists; once per session, since every CONFIG_CAPTURE lands here.
         if (!autoLaunchedAa) {
             autoLaunchedAa = true
@@ -452,6 +465,25 @@ class CarSession(
 
     @Volatile private var autoLaunchedAa = false
 
+    /** Car apps mode, when on and its helper is running; null means use our own encoder as always. */
+    private fun startRemoteEncoder(config: CaptureConfig, fps: Int, bitRate: Int, perf: Boolean): dev.caraalink.shell.RemoteCarEncoder? {
+        if (!dev.caraalink.settings.AppSettings.carApps(context)) return null
+        val w = config.encodeWidth
+        val h = config.encodeHeight
+        val enc = dev.caraalink.shell.RemoteCarEncoder(
+            context, w, h, CarDisplay.dpiFor(w, h), fps, bitRate, perf, ::onEncodedFrame, logger::log,
+        )
+        return try {
+            enc.start()
+            logger.log("car apps mode: helper display ${enc.display?.displayId} ${w}x$h")
+            enc
+        } catch (e: Exception) {
+            logger.log("car apps mode unavailable, using the normal car screen: ${e.message}")
+            enc.release()
+            null
+        }
+    }
+
     override fun onStartVideo(): Boolean {
         encoder?.requestKeyFrame()
         return encoder != null
@@ -463,11 +495,19 @@ class CarSession(
         // Car coordinates are in its own screen size; the encoder may be a few pixels smaller.
         val fx = x * enc.width.toFloat() / c.width
         val fy = y * enc.height.toFloat() / c.height
-        display.touch(action, fx, fy)
+        // The helper's display takes real input: our home screen and the phone apps on it alike.
+        val r = remote
+        if (r != null) r.touch(action, fx, fy) else display.touch(action, fx, fy)
     }
 
     override fun onKey(key: Int) {
         logger.log("car key $key")
+        if (display.mode == CarDisplay.Mode.APP) {
+            // In a phone app: the car's Back goes to the app, Home returns to the car home screen.
+            if (key == MirrorControlChannel.KEY_BACK) remote?.key(android.view.KeyEvent.KEYCODE_BACK)
+            else if (key == MirrorControlChannel.KEY_HOME) display.showStatus(display.screen)
+            return
+        }
         if (key == MirrorControlChannel.KEY_HOME || key == MirrorControlChannel.KEY_BACK) closeAa()
     }
 

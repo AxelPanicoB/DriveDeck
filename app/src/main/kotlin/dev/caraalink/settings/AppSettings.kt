@@ -144,6 +144,12 @@ object AppSettings {
     fun setDashWeather(context: Context, on: Boolean) =
         prefs(context).edit().putBoolean("dash_weather", on).apply()
 
+    /** Car apps mode: phone apps open on the car screen through the Wireless debugging helper. */
+    fun carApps(context: Context): Boolean = prefs(context).getBoolean("car_apps", false)
+
+    fun setCarApps(context: Context, on: Boolean) =
+        prefs(context).edit().putBoolean("car_apps", on).apply()
+
     /** True if the auto-DPI formula is in use; false means a manual value was set. */
     fun videoDpiAuto(context: Context): Boolean = prefs(context).getBoolean("video_dpi_auto", true)
 

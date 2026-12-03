@@ -1,0 +1,286 @@
+package dev.caraalink.shell
+
+import android.content.Context
+import android.os.Build
+import dev.caraalink.diagnostics.DiagnosticLogger
+import io.github.muntashirakon.adb.AbsAdbConnectionManager
+import io.github.muntashirakon.adb.android.AdbMdns
+import org.bouncycastle.asn1.x500.X500Name
+import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
+import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
+import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.math.BigInteger
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.security.KeyFactory
+import java.security.KeyPairGenerator
+import java.security.PrivateKey
+import java.security.SecureRandom
+import java.security.cert.Certificate
+import java.security.cert.CertificateFactory
+import java.security.spec.PKCS8EncodedKeySpec
+import java.util.Date
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Car apps mode, phone side: pairs with Wireless debugging once, starts
+ * [CarShellServer] after each phone restart, and talks to it.
+ */
+object CarShell {
+
+    const val PORT = 47231
+    const val PROTOCOL = 1
+    const val PID_FILE = "/data/local/tmp/aabridge_car.pid"
+
+    const val OP_START = 1
+    const val OP_KEYFRAME = 2
+    const val OP_TOUCH = 3
+    const val OP_KEY = 4
+    const val OP_LAUNCH = 5
+    const val OP_STOP = 6
+    const val OP_RESTART = 7
+    const val OP_PING = 8
+
+    const val MSG_DISPLAY = 1
+    const val MSG_FRAME = 2
+    const val MSG_LOG = 3
+    const val MSG_PONG = 4
+
+    private const val SERVER_CLASS = "dev.caraalink.shell.CarShellServer"
+
+    /** The shell command that (re)starts the helper from [apk], detached so it outlives the debugging link. */
+    fun startCommand(apk: String, token: String, delaySeconds: Int = 0): String {
+        val wait = if (delaySeconds > 0) "sleep $delaySeconds; " else ""
+        return "${wait}kill \$(cat $PID_FILE 2>/dev/null) 2>/dev/null; " +
+            "AAB_TOKEN=$token CLASSPATH=$apk nohup setsid app_process /system/bin --nice-name=aabridge_car $SERVER_CLASS " +
+            ">/dev/null 2>&1 &"
+    }
+
+    fun token(context: Context): String {
+        val prefs = context.getSharedPreferences("car_shell", Context.MODE_PRIVATE)
+        prefs.getString("token", null)?.let { return it }
+        val bytes = ByteArray(24).also { SecureRandom().nextBytes(it) }
+        val t = bytes.joinToString("") { "%02x".format(it) }
+        prefs.edit().putString("token", t).apply()
+        return t
+    }
+
+    fun isPaired(context: Context) = context.getSharedPreferences("car_shell", Context.MODE_PRIVATE).getBoolean("paired", false)
+
+    private fun setPaired(context: Context) =
+        context.getSharedPreferences("car_shell", Context.MODE_PRIVATE).edit().putBoolean("paired", true).apply()
+
+    // --- helper status ---
+
+    /** Whether the helper is running and answers to our token, restarting it first if AA Bridge was updated since. */
+    fun isRunning(context: Context): Boolean {
+        val c = Client.open(context) ?: return false
+        c.close()
+        return true
+    }
+
+    // --- Wireless debugging ---
+
+    private class Adb(private val context: Context) : AbsAdbConnectionManager() {
+        private val dir = File(context.filesDir, "adb").apply { mkdirs() }
+        private val keyFile = File(dir, "key.pk8")
+        private val certFile = File(dir, "cert.der")
+        private val key: PrivateKey
+        private val cert: Certificate
+
+        init {
+            setApi(Build.VERSION.SDK_INT)
+            setTimeout(10, TimeUnit.SECONDS)
+            if (keyFile.exists() && certFile.exists()) {
+                key = KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(keyFile.readBytes()))
+                cert = CertificateFactory.getInstance("X.509").generateCertificate(certFile.inputStream())
+            } else {
+                val pair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048, SecureRandom()) }.generateKeyPair()
+                val name = X500Name("CN=AA Bridge")
+                val now = System.currentTimeMillis()
+                val holder = JcaX509v3CertificateBuilder(
+                    name, BigInteger.valueOf(now), Date(now - 86_400_000L), Date(now + 30L * 365 * 86_400_000L), name, pair.public,
+                ).build(JcaContentSignerBuilder("SHA256withRSA").build(pair.private))
+                key = pair.private
+                cert = JcaX509CertificateConverter().getCertificate(holder)
+                keyFile.writeBytes(key.encoded)
+                certFile.writeBytes(cert.encoded)
+            }
+        }
+
+        override fun getPrivateKey() = key
+        override fun getCertificate() = cert
+        override fun getDeviceName() = "AA Bridge"
+    }
+
+    /** Finds the port Android is advertising for [service] (pairing or connect) on this phone. */
+    private fun discoverPort(context: Context, service: String, timeoutMs: Long): Int {
+        val port = AtomicInteger(-1)
+        val found = CountDownLatch(1)
+        val mdns = AdbMdns(context, service) { _, p ->
+            if (p > 0) { port.set(p); found.countDown() }
+        }
+        mdns.start()
+        try {
+            found.await(timeoutMs, TimeUnit.MILLISECONDS)
+        } finally {
+            mdns.stop()
+        }
+        return port.get()
+    }
+
+    /** Pairs with the code from Settings → Wireless debugging → Pair device with pairing code. Blocking. */
+    fun pair(context: Context, code: String): Result<Unit> = runCatching {
+        val port = discoverPort(context, AdbMdns.SERVICE_TYPE_TLS_PAIRING, 8_000)
+        check(port > 0) { "pairing port not found" }
+        Adb(context).use { adb ->
+            check(adb.pair("127.0.0.1", port, code.trim())) { "pairing refused" }
+        }
+        setPaired(context)
+    }
+
+    /** Connects through Wireless debugging and starts the helper. Blocking, a few seconds. */
+    fun start(context: Context): Result<Unit> = runCatching {
+        val log = DiagnosticLogger(context, "car-shell")
+        val port = discoverPort(context, AdbMdns.SERVICE_TYPE_TLS_CONNECT, 6_000)
+        check(port > 0) { "wireless debugging is off" }
+        Adb(context).use { adb ->
+            check(adb.connect("127.0.0.1", port)) { "connect refused" }
+            val apk = context.applicationInfo.sourceDir
+            adb.openStream("shell:" + startCommand(apk, token(context))).use { stream ->
+                runCatching { stream.openInputStream().readBytes() }
+            }
+        }
+        repeat(20) {
+            if (Client.open(context) != null) {
+                log.log("car helper running")
+                return@runCatching
+            }
+            Thread.sleep(250)
+        }
+        error("helper did not start")
+    }
+
+    // --- connection to the helper ---
+
+    class Client private constructor(
+        private val socket: Socket,
+        private val input: DataInputStream,
+        private val output: DataOutputStream,
+    ) {
+        companion object {
+            /** Connects and authenticates; null if the helper isn't running. Restarts an outdated helper. */
+            fun open(context: Context): Client? {
+                val socket = Socket()
+                return try {
+                    socket.connect(InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT), 500)
+                    socket.tcpNoDelay = true
+                    socket.soTimeout = 3_000
+                    val input = DataInputStream(BufferedInputStream(socket.getInputStream(), 256 * 1024))
+                    val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
+                    output.writeUTF(token(context))
+                    output.flush()
+                    val protocol = input.readInt()
+                    val apk = input.readUTF()
+                    val mine = context.applicationInfo.sourceDir
+                    if (protocol != PROTOCOL || apk != mine) {
+                        output.writeByte(OP_RESTART)
+                        output.writeUTF(mine)
+                        output.flush()
+                        socket.close()
+                        Thread.sleep(2_500)
+                        return open2(context)
+                    }
+                    socket.soTimeout = 0
+                    Client(socket, input, output)
+                } catch (_: Exception) {
+                    runCatching { socket.close() }
+                    null
+                }
+            }
+
+            /** Second try after a restart, without restarting again. */
+            private fun open2(context: Context): Client? {
+                val socket = Socket()
+                return try {
+                    socket.connect(InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT), 500)
+                    socket.tcpNoDelay = true
+                    socket.soTimeout = 3_000
+                    val input = DataInputStream(BufferedInputStream(socket.getInputStream(), 256 * 1024))
+                    val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
+                    output.writeUTF(token(context))
+                    output.flush()
+                    if (input.readInt() != PROTOCOL) error("old helper")
+                    input.readUTF()
+                    socket.soTimeout = 0
+                    Client(socket, input, output)
+                } catch (_: Exception) {
+                    runCatching { socket.close() }
+                    null
+                }
+            }
+        }
+
+        @Volatile var closed = false
+            private set
+
+        private fun send(write: (DataOutputStream) -> Unit) {
+            if (closed) return
+            try {
+                synchronized(output) {
+                    write(output)
+                    output.flush()
+                }
+            } catch (_: Exception) {
+                close()
+            }
+        }
+
+        fun startVideo(w: Int, h: Int, dpi: Int, fps: Int, bitRate: Int, capFps: Boolean) = send {
+            it.writeByte(OP_START); it.writeInt(w); it.writeInt(h); it.writeInt(dpi)
+            it.writeInt(fps); it.writeInt(bitRate); it.writeBoolean(capFps)
+        }
+
+        fun requestKeyFrame() = send { it.writeByte(OP_KEYFRAME) }
+        fun touch(action: Int, x: Float, y: Float) = send { it.writeByte(OP_TOUCH); it.writeInt(action); it.writeFloat(x); it.writeFloat(y) }
+        fun key(code: Int) = send { it.writeByte(OP_KEY); it.writeInt(code) }
+        fun launch(component: String) = send { it.writeByte(OP_LAUNCH); it.writeUTF(component) }
+        fun stopVideo() = send { it.writeByte(OP_STOP) }
+
+        /** Reads helper messages until the connection ends. Call from a dedicated thread. */
+        fun readLoop(onDisplay: (Int) -> Unit, onFrame: (ByteArray, Boolean, Boolean) -> Unit, onLog: (String) -> Unit) {
+            try {
+                while (!closed) {
+                    when (input.readByte().toInt()) {
+                        MSG_DISPLAY -> onDisplay(input.readInt())
+                        MSG_FRAME -> {
+                            val flags = input.readByte().toInt()
+                            val data = ByteArray(input.readInt())
+                            input.readFully(data)
+                            onFrame(data, flags and 1 != 0, flags and 2 != 0)
+                        }
+                        MSG_LOG -> onLog(input.readUTF())
+                        MSG_PONG -> Unit
+                        else -> break
+                    }
+                }
+            } catch (_: Exception) {
+            } finally {
+                close()
+            }
+        }
+
+        fun close() {
+            closed = true
+            runCatching { socket.close() }
+        }
+    }
+}

@@ -101,7 +101,8 @@ class DeveloperToolsActivity : Activity() {
             .createVirtualDisplay("car-page-preview", w, h, dpi, reader.surface, 0)
         val page = dev.caraalink.video.CarStatusPresentation(this, virtual.display, screen, onOpenAa = {}, egypt = egypt)
         page.show()
-        window.decorView.postDelayed({
+        // The main looper, not this window: a view's callbacks die with the activity, leaving the display unreleased.
+        android.os.Handler(mainLooper).postDelayed({
             val name = reader.acquireLatestImage()?.use { image ->
                 val plane = image.planes[0]
                 val padded = android.graphics.Bitmap.createBitmap(plane.rowStride / plane.pixelStride, h, android.graphics.Bitmap.Config.ARGB_8888)

@@ -34,6 +34,11 @@
          one-click head-unit-server start. -->
     <queries>
         <package android:name="com.google.android.projection.gearhead" />
+        <!-- Car apps mode: the phone apps it can offer on the car screen. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application
@@ -101,6 +106,11 @@
             </intent-filter>
         </service>
 
+
+        <!-- Car apps mode: the pairing code typed into our notification. -->
+        <receiver
+            android:name=".shell.CarShellPairReceiver"
+            android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -49,6 +49,9 @@ class CarDashboard(
     /** Extra view under the alert, e.g. the ⋮ → menu hint. */
     private val hint: View?,
     private val onOpenAa: (() -> Unit)?,
+    /** Car apps mode: phone apps to offer under the photo, and what a tap does. */
+    private val apps: List<CarApp> = emptyList(),
+    private val onOpenApp: (CarApp) -> Unit = {},
 ) {
     private class Palette(
         val bgTop: Int, val bgBottom: Int, val heroTop: Int, val heroBottom: Int,
@@ -166,17 +169,43 @@ class CarDashboard(
             hint?.let { box.addView(it) }
             card.addView(box, bottom)
         } else if (onOpenAa != null) {
-            card.addView(label(context.getString(R.string.car_open_aa), 20f, p.buttonText, bold = true).apply {
-                setPadding(0, dp(16), 0, dp(16))
+            val aa = label(context.getString(if (apps.isEmpty()) R.string.car_open_aa else R.string.dash_aa_short), 20f, p.buttonText, bold = true).apply {
+                setPadding(dp(18), dp(16), dp(18), dp(16))
                 background = round(p.button, 30)
                 isClickable = true
                 setOnClickListener {
                     logger.log("open Android Auto tapped")
                     onOpenAa.invoke()
                 }
-            }, bottom)
+            }
+            if (apps.isEmpty()) {
+                card.addView(aa, bottom)
+            } else {
+                // Apps first (thumb's reach from the driver's seat), Android Auto at the end.
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                    background = round(withAlpha(p.card, 0xE6), 30)
+                }
+                for (app in apps) row.addView(appTile(app), LinearLayout.LayoutParams(dp(60), dp(60)).apply { marginEnd = dp(10) })
+                row.addView(aa, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                card.addView(row, bottom)
+            }
         }
         return card
+    }
+
+    private fun appTile(app: CarApp) = ImageView(context).apply {
+        setImageDrawable(app.icon)
+        contentDescription = app.label
+        setPadding(dp(6), dp(6), dp(6), dp(6))
+        background = round(withAlpha(Color.WHITE, 0x26), 18)
+        isClickable = true
+        setOnClickListener {
+            logger.log("app tapped: ${app.packageName}")
+            onOpenApp(app)
+        }
     }
 
     /** Clock and weather on top, music and battery below. */

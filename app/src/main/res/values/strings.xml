@@ -175,4 +175,23 @@
     <string name="settings_car_photo_saved">Photo saved; it shows the next time the car screen changes</string>
     <string name="settings_weather">Weather</string>
     <string name="settings_weather_body">From Open-Meteo, using your approximate location (about 1 km)</string>
+    <string name="dash_aa_short">Android Auto</string>
+    <string name="settings_car_apps">Phone apps on the car screen</string>
+    <string name="settings_car_apps_body">Maps, YouTube, Uber… open on the car screen while your phone stays free. Beta.</string>
+    <string name="settings_car_apps_pair">Pair with Wireless debugging</string>
+    <string name="settings_car_apps_pair_body">Once. Then open Developer options → Wireless debugging → Pair device with pairing code, and type the code in the AA Bridge notification.</string>
+    <string name="settings_car_apps_start">Start car apps</string>
+    <string name="settings_car_apps_running">Running until the phone restarts</string>
+    <string name="settings_car_apps_stopped">Off. After each restart: Wireless debugging on, Wi-Fi connected, tap here.</string>
+    <string name="settings_car_apps_starting">Starting…</string>
+    <string name="car_apps_channel">Car apps</string>
+    <string name="car_apps_pair_title">Pairing code for AA Bridge</string>
+    <string name="car_apps_pair_text">In Wireless debugging tap Pair device with pairing code, then type the 6 digits here.</string>
+    <string name="car_apps_pair_action">Type code</string>
+    <string name="car_apps_pair_hint">6-digit code</string>
+    <string name="car_apps_pairing">Pairing…</string>
+    <string name="car_apps_paired">Paired. Starting car apps…</string>
+    <string name="car_apps_pair_failed">Could not pair: %1$s. Try again with a new code.</string>
+    <string name="car_apps_started">Car apps are on until the phone restarts.</string>
+    <string name="car_apps_start_failed">Could not start: %1$s</string>
 </resources>
