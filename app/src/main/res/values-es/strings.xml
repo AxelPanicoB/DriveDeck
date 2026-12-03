@@ -83,6 +83,7 @@
     <string name="battery_body_ours">Toca para dejar que AA Bridge funcione sin restricciones de batería y no se corte la conexión con el carro.</string>
     <string name="battery_body_aa">Toca y pon la Batería de Android Auto en Sin restricciones, para que su servidor no se apague.</string>
     <string name="battery_hint">Batería → Sin restricciones</string>
+    <string name="battery_hide">Ocultar</string>
     <string name="dash_kmh">km/h</string>
     <string name="dash_music">Música</string>
     <string name="dash_playing">Reproduciendo</string>

@@ -62,6 +62,10 @@ object CarShellServer {
             return
         }
         runCatching { File(CarShell.PID_FILE).writeText(android.os.Process.myPid().toString()) }
+        // Lets AA Bridge float the Home/Back pill over phone apps on the car display.
+        runCatching {
+            ProcessBuilder("appops", "set", dev.caraalink.BuildConfig.APPLICATION_ID, "SYSTEM_ALERT_WINDOW", "allow").start().waitFor()
+        }
         Thread({ acceptLoop(server, apk) }, "car-shell-accept").start()
         Looper.loop()
     }

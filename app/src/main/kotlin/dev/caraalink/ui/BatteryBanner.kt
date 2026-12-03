@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -62,6 +63,8 @@ fun BatteryBanner(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var ours by remember { mutableStateOf(true) }
     var aa by remember { mutableStateOf(true) }
+    val prefs = remember { context.getSharedPreferences("battery_banner", Context.MODE_PRIVATE) }
+    var hidden by remember { mutableStateOf(prefs.getBoolean("hidden", false)) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -72,7 +75,7 @@ fun BatteryBanner(modifier: Modifier = Modifier) {
             }
         }
     }
-    if (ours && aa) return
+    if (hidden || (ours && aa)) return
 
     val ink = Color(0xFF1A0F02)
     Row(
@@ -91,6 +94,13 @@ fun BatteryBanner(modifier: Modifier = Modifier) {
                 color = ink, fontSize = 13.sp,
             )
         }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            Icons.Rounded.Close, contentDescription = stringResource(R.string.battery_hide), tint = ink,
+            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(18.dp))
+                .clickable { prefs.edit().putBoolean("hidden", true).apply(); hidden = true }
+                .padding(6.dp),
+        )
     }
 }
 

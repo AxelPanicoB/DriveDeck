@@ -88,6 +88,7 @@
     <string name="battery_body_ours">Tap to let AA Bridge run without battery restrictions, so the car link isn\'t cut.</string>
     <string name="battery_body_aa">Tap, then set Android Auto\'s Battery to No restrictions, so its head unit server stays on.</string>
     <string name="battery_hint">Battery → No restrictions</string>
+    <string name="battery_hide">Hide</string>
     <string name="dash_kmh">km/h</string>
     <string name="dash_music">Music</string>
     <string name="dash_playing">Playing</string>

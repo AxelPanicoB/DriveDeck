@@ -443,10 +443,12 @@ class CarSession(
         if (enc is dev.caraalink.shell.RemoteCarEncoder) {
             display.appLauncher = { app -> remote?.launch(app.component.flattenToString()) }
             display.appBack = { remote?.key(android.view.KeyEvent.KEYCODE_BACK) }
+            display.hostLauncher = { remote?.launch("${context.packageName}/${dev.caraalink.video.CarHostActivity::class.java.name}") }
             display.attachExternal(enc.display!!)
         } else {
             display.appLauncher = null
             display.appBack = null
+            display.hostLauncher = null
             display.attach((enc as CarVideoEncoder).inputSurface, config.encodeWidth, config.encodeHeight)
         }
         // First point the car display exists; once per session, since every CONFIG_CAPTURE lands here.

@@ -1,8 +1,9 @@
 package dev.caraalink.video
 
-import android.app.Presentation
+import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
+import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
@@ -17,18 +18,24 @@ import android.widget.TextView
 
 /**
  * While a phone app fills the car screen: a small pill on the left edge
- * with Home (back to the car home screen) and Back (for the app). It only
- * takes its own touches; everything else goes to the app underneath.
+ * with Home (back to the car home screen) and Back (for the app). It floats
+ * over the app as an overlay window, which the helper allows us to draw;
+ * it only takes its own touches, everything else goes to the app underneath.
  */
 class CarAppBar(
     context: Context,
     display: Display,
     private val onHome: () -> Unit,
     private val onBack: () -> Unit,
-) : Presentation(context, display) {
+) : Dialog(context.createDisplayContext(display), 0) {
+
+    init {
+        window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         val pill = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -43,6 +50,7 @@ class CarAppBar(
         setContentView(pill)
         window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setFormat(PixelFormat.TRANSLUCENT)
             setLayout(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             setGravity(Gravity.START or Gravity.CENTER_VERTICAL)
             attributes = attributes.apply { x = dp(8) }

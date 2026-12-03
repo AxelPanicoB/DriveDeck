@@ -1,6 +1,6 @@
 package dev.caraalink.video
 
-import android.app.Presentation
+import android.app.Dialog
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -32,7 +32,11 @@ class CarDisplay(
     /** Car apps mode: opens a phone app on the car display, and sends it Back. */
     @Volatile var appLauncher: ((CarApp) -> Unit)? = null
     @Volatile var appBack: (() -> Unit)? = null
-    private var presentation: Presentation? = null
+    /** Car apps mode: brings [CarHostActivity] up (again) on the helper's display. */
+    @Volatile var hostLauncher: (() -> Unit)? = null
+    private var presentation: Dialog? = null
+    /** Car apps mode: the Home/Back pill over a phone app. */
+    private var appBar: Dialog? = null
     @Volatile var mode = Mode.STATUS
         private set
     /** Last status screen shown; stays put while Android Auto is on screen. */
@@ -42,6 +46,7 @@ class CarDisplay(
 
     /** Point the car display at a (new) encoder surface of [w]x[h]. */
     fun attach(surface: Surface, w: Int, h: Int) = main.post {
+        if (external != null) CarHostActivity.close()
         external = null
         val dpi = dpiFor(w, h)
         val existing = carDisplay
@@ -66,21 +71,41 @@ class CarDisplay(
         showCurrent()
     }
 
+    /** Car apps mode: our screens need [CarHostActivity] on the car display; open it and show them once it's up. */
+    private fun ensureHost(display: Display): Boolean {
+        if (CarHostActivity.on(display.displayId) != null) return true
+        CarHostActivity.onReady = { main.post { if (external?.displayId == display.displayId) showCurrent() } }
+        val launch = hostLauncher
+        if (launch == null) logger.log("no way to open the car host activity") else launch()
+        return false
+    }
+
     /** Opens [app] on the car screen, with the small Home/Back pill over it. */
     fun openApp(app: CarApp) = main.post {
         val display = external ?: return@post
         val launch = appLauncher ?: return@post
         logger.log("open app ${app.packageName}")
         mode = Mode.APP
-        presentation?.dismiss()
-        presentation = CarAppBar(context, display, onHome = { showStatus(screen) }, onBack = { appBack?.invoke() })
-            .also { it.show() }
         launch(app)
+        appBar?.dismiss()
+        appBar = try {
+            CarAppBar(context, display, onHome = { showStatus(screen) }, onBack = { appBack?.invoke() }).also { it.show() }
+        } catch (e: Exception) {
+            logger.log("home/back pill unavailable, use the car's keys: $e")
+            null
+        }
     }
 
     fun showStatus(screen: CarScreen) = main.post {
         this.screen = screen
+        val leavingApp = mode == Mode.APP
         mode = Mode.STATUS
+        if (leavingApp) {
+            appBar?.dismiss()
+            appBar = null
+            // The phone app covers our host activity; bring it back on top.
+            hostLauncher?.invoke()
+        }
         showCurrent()
     }
 
@@ -114,6 +139,7 @@ class CarDisplay(
 
     private fun showCurrent() {
         val display = carDisplay?.display ?: external ?: return
+        if (carDisplay == null && !ensureHost(display)) return
         presentation?.dismiss()
         presentation = try {
             when {
@@ -124,13 +150,13 @@ class CarDisplay(
                     CarStatusPresentation(context, display, screen, onOpenAa, apps = apps, onOpenApp = { openApp(it) })
                 }
             }.also { it.show() }
-        } catch (e: WindowManager.InvalidDisplayException) {
+        } catch (e: Exception) {
             logger.log("presentation failed: $e")
             null
         }
     }
 
-    private fun aaPresentation(display: Display): Presentation {
+    private fun aaPresentation(display: Display): Dialog {
         val (w, h) = aaVideoSize!!
         val (wm, hm) = aaMargin
         return AaCarPresentation(
@@ -156,6 +182,9 @@ class CarDisplay(
     fun release() = main.post {
         presentation?.dismiss()
         presentation = null
+        appBar?.dismiss()
+        appBar = null
+        if (external != null) CarHostActivity.close()
         carDisplay?.release()
         carDisplay = null
         external = null

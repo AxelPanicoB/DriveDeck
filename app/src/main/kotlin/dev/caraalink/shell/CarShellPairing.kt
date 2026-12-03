@@ -89,3 +89,19 @@ class CarShellPairReceiver : BroadcastReceiver() {
         }.start()
     }
 }
+
+/** After an update the helper still runs the old version; restart it now, so the car doesn't wait for it. */
+class CarShellUpdateReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val app = context.applicationContext
+        if (!dev.caraalink.settings.AppSettings.carApps(app)) return
+        val pending = goAsync()
+        Thread {
+            try {
+                CarShell.isRunning(app)
+            } finally {
+                pending.finish()
+            }
+        }.start()
+    }
+}
