@@ -177,6 +177,7 @@ object CarShellServer {
 
     /** The car left: stop encoding now, and give the open apps back to the phone if it doesn't return soon. */
     private fun stopVideo() {
+        shown = null
         encoder?.release()
         encoder = null
         val vd = display ?: return
@@ -291,7 +292,63 @@ object CarShellServer {
     private fun launch(component: String, bounds: IntArray? = null) {
         val id = display?.display?.displayId ?: return
         val mine = launches.incrementAndGet()
+        // Our own screen (no bounds) takes over: stop keeping an app window in place.
+        shown = if (bounds != null) Shown(id, component, bounds, mine) else null
         apps.execute { open(id, component, bounds) { launches.get() != mine } }
+        startWatch()
+    }
+
+    /** The app window that should be on the car screen right now, and where. */
+    private class Shown(val displayId: Int, val component: String, val bounds: IntArray, val launch: Int)
+    @Volatile private var shown: Shown? = null
+    @Volatile private var watching = false
+    private val checkQueued = java.util.concurrent.atomic.AtomicBoolean()
+
+    /**
+     * Keeps the app window where it belongs: HyperOS minimizes or moves windows on its own
+     * (opening Recents on the phone, for one), so every couple of seconds put it back.
+     */
+    private fun startWatch() {
+        if (watching) return
+        watching = true
+        Thread({
+            while (true) {
+                Thread.sleep(WATCH_MS)
+                if (shown != null && checkQueued.compareAndSet(false, true)) {
+                    apps.execute {
+                        try { check() } finally { checkQueued.set(false) }
+                    }
+                }
+            }
+        }, "car-apps-watch").apply { isDaemon = true }.start()
+    }
+
+    private fun check() {
+        val want = shown ?: return
+        if (launches.get() != want.launch || display?.display?.displayId != want.displayId) return
+        val pkg = want.component.substringBefore('/')
+        val task = tasks(want.displayId).firstOrNull { pkg in it.packages }
+        val asked = asked(want.bounds).joinToString(",")
+        when {
+            task == null || !task.visible || !task.freeform -> {
+                log("$pkg left its place (${if (task == null) "gone" else "hidden"}), opening it again")
+                open(want.displayId, want.component, want.bounds) { launches.get() != want.launch || shown !== want }
+            }
+            task.bounds != asked -> {
+                log("$pkg moved to ${task.bounds}, putting it back")
+                place(want.displayId, pkg, want.bounds) { launches.get() != want.launch || shown !== want }?.let { stuck ->
+                    run(listOf("am", "stack", "remove", stuck))
+                    open(want.displayId, want.component, want.bounds, retry = false) { launches.get() != want.launch || shown !== want }
+                }
+            }
+        }
+    }
+
+    /** The bounds to ask for so the window fills [bounds]: HyperOS draws freeform windows at 70 %, from their top-left corner. */
+    private fun asked(bounds: IntArray): List<Int> {
+        val scale = if (Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true)) XIAOMI_FREEFORM_SCALE else 1f
+        val (l, t, r, b) = bounds.toList()
+        return listOf(l, t, l + ((r - l) / scale).toInt(), t + ((b - t) / scale).toInt())
     }
 
     private fun open(displayId: Int, component: String, bounds: IntArray?, retry: Boolean = true, superseded: () -> Boolean) {
@@ -317,10 +374,7 @@ object CarShellServer {
 
     /** Sizes [pkg]'s window on display [displayId] to [bounds] once its task shows up there; the task id if it won't stay there. */
     private fun place(displayId: Int, pkg: String, bounds: IntArray, superseded: () -> Boolean): String? {
-        // HyperOS draws freeform windows at 70 %, from their top-left corner: ask for more so they fill [bounds].
-        val scale = if (Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true)) XIAOMI_FREEFORM_SCALE else 1f
-        val (l, t, r, b) = bounds.toList()
-        val asked = listOf(l, t, l + ((r - l) / scale).toInt(), t + ((b - t) / scale).toInt())
+        val asked = asked(bounds)
         val want = asked.joinToString(",")
         var task: AppTask? = null
         for (i in 0 until 20) {
@@ -359,6 +413,7 @@ object CarShellServer {
     /** Closes the app windows on the car display (their apps keep running), so our own screen is on top again. */
     private fun clearApps() {
         val id = display?.display?.displayId ?: return
+        shown = null
         apps.execute {
             tasks(id).filter { it.freeform }.forEach { task ->
                 val out = run(listOf("am", "stack", "remove", task.id))
@@ -367,7 +422,7 @@ object CarShellServer {
         }
     }
 
-    private class AppTask(val id: String, val freeform: Boolean, val packages: MutableSet<String> = mutableSetOf()) {
+    private class AppTask(val id: String, val freeform: Boolean, val visible: Boolean, val packages: MutableSet<String> = mutableSetOf()) {
         /** "l,t,r,b" */
         var bounds: String? = null
     }
@@ -384,7 +439,7 @@ object CarShellServer {
             if (!here) continue
             if (line.startsWith("  * Task{")) {
                 val id = TASK_ID.find(line)?.groupValues?.get(1) ?: continue
-                found += AppTask(id, "mode=freeform" in line).also { t ->
+                found += AppTask(id, "mode=freeform" in line, " visible=true" in line).also { t ->
                     AFFINITY.find(line)?.let { t.packages += it.groupValues[1] }
                 }
             } else {
@@ -432,6 +487,7 @@ object CarShellServer {
     private const val DISPLAY_NAME = "AA Bridge car"
     private const val KEEP_DISPLAY_MS = 30_000L
     private const val XIAOMI_FREEFORM_SCALE = 0.7f
+    private const val WATCH_MS = 2_000L
     private val TASK_ID = Regex("""Task\{\S+ #(\d+) """)
     private val AFFINITY = Regex("""A=\d+:([\w.]+)""")
     private val ACTIVITY = Regex(""" u\d+ ([\w.]+)/""")

@@ -460,7 +460,11 @@ class CarSession(
         if (!autoLaunchedAa) {
             autoLaunchedAa = true
             // Re-checked here: wireless reaches this point seconds after the user may have tapped «دعمت قبل كده».
-            if (showSupportPage && !dev.caraalink.settings.AppSettings.supported(context)) {
+            if (enc is dev.caraalink.shell.RemoteCarEncoder) {
+                // Car apps mode is our own car screen: straight to the map home, no Android Auto.
+                logger.log("car apps mode: opening the map home")
+                display.showStatus(CarScreen.CLOSED)
+            } else if (showSupportPage && !dev.caraalink.settings.AppSettings.supported(context)) {
                 logger.log("showing the monthly support page before Android Auto")
                 dev.caraalink.settings.AppSettings.setSupportCarPageShownAt(context, System.currentTimeMillis())
                 display.showStatus(CarScreen.SUPPORT)

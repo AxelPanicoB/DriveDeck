@@ -125,9 +125,11 @@ class CarHome(
             columnWindow = overlay(column(), Gravity.END or Gravity.TOP, columnWidth, ViewGroup.LayoutParams.MATCH_PARENT)
             shownArt = null
         }
-        topButton.text = if (app) "←" else "AA"
-        topButton.setTextColor(if (app) TEXT else Color.BLACK)
-        (topButton.background as GradientDrawable).setColor(if (app) CARD else ACCENT)
+        // Back while an app is open; on the home screen nothing (no Android Auto needed here).
+        topButton.text = "←"
+        topButton.setTextColor(TEXT)
+        (topButton.background as GradientDrawable).setColor(CARD)
+        topButton.visibility = if (app) View.VISIBLE else View.GONE
         bottomButton.text = if (app) "⌂" else "▦"
         refresh()
     }
@@ -184,13 +186,8 @@ class CarHome(
         speed = label("--", 13f, MUTED).apply { gravity = Gravity.CENTER }
         rail.addView(speed)
         topButton = roundButton("AA", ACCENT, Color.BLACK, 16f) {
-            if (appMode) {
-                logger.log("rail: back")
-                onBack()
-            } else {
-                logger.log("rail: Android Auto")
-                onOpenAa()
-            }
+            logger.log("rail: back")
+            onBack()
         }
         rail.addView(topButton, square(56).apply { topMargin = dp(14) })
         shortcuts = LinearLayout(ui).apply {
