@@ -531,7 +531,9 @@ object CarShellServer {
     @SuppressLint("PrivateApi")
     private fun keyboardHere(id: Int) {
         runCatching {
-            val wm = Class.forName("android.view.WindowManagerGlobal").getMethod("getWindowManagerService").invoke(null)!!
+            // Straight from the service manager: WindowManagerGlobal wants app state a shell process doesn't have.
+            val binder = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "window")
+            val wm = Class.forName("android.view.IWindowManager\$Stub").getMethod("asInterface", android.os.IBinder::class.java).invoke(null, binder)!!
             wm.javaClass.methods.first { it.name == "setDisplayImePolicy" }.invoke(wm, id, 0) // DISPLAY_IME_POLICY_LOCAL
             log("keyboard on apps display $id")
         }.onFailure { log("keyboard on apps display refused: ${it.cause ?: it}") }
