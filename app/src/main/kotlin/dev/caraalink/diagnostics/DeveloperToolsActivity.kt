@@ -36,7 +36,7 @@ class DeveloperToolsActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
-            setBackgroundColor(Color.parseColor("#0E1116"))
+            setBackgroundColor(Color.parseColor("#0A0D14"))
         }
 
         root.addView(TextView(this).apply {
@@ -145,7 +145,7 @@ class DeveloperToolsActivity : Activity() {
         setTextColor(Color.parseColor("#F2F5F7"))
         strokeColor = ColorStateList.valueOf(Color.parseColor("#2C3640"))
         strokeWidth = dp(1)
-        rippleColor = ColorStateList.valueOf(Color.parseColor("#4036C9C6"))
+        rippleColor = ColorStateList.valueOf(Color.parseColor("#403B82F6"))
     }
 
     private fun dp(value: Int): Int =

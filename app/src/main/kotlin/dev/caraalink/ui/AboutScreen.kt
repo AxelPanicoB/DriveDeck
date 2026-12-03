@@ -35,13 +35,13 @@ fun AboutScreen(onBack: () -> Unit) {
         Column(Modifier.padding(horizontal = 24.dp)) {
             Spacer(Modifier.height(24.dp))
             Box(
-                Modifier.size(72.dp).background(Dash.GlowTeal, RoundedCornerShape(22.dp)),
+                Modifier.size(72.dp).background(Dash.GlowBlue, RoundedCornerShape(22.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painterResource(R.drawable.ic_stat_bridge),
                     contentDescription = null,
-                    tint = Dash.Teal,
+                    tint = Dash.Blue,
                     modifier = Modifier.size(42.dp),
                 )
             }

@@ -489,7 +489,7 @@ class CarHome(
         val CARD = Color.parseColor("#F21B2230")
         val TEXT = Color.parseColor("#F1F5F9")
         val MUTED = Color.parseColor("#A9B4C2")
-        val ACCENT = Color.parseColor("#5EEAD4")
+        val ACCENT = Color.parseColor("#60A5FA")
         val AMBER = Color.parseColor("#FBBF24")
     }
 }

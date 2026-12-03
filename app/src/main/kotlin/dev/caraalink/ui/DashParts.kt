@@ -63,11 +63,11 @@ fun StatusRing(mode: RingMode, icon: Painter, label: String, modifier: Modifier 
     val motion = rememberInfiniteTransition(label = "ring")
     val angle by motion.animateFloat(0f, 360f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "spin")
     val breath by motion.animateFloat(0.55f, 1f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "breath")
-    val colors = if (mode == RingMode.ALERT) listOf(Dash.Amber, Dash.Orange, Dash.Amber) else listOf(Dash.Teal, Dash.Cyan, Dash.Teal)
+    val colors = if (mode == RingMode.ALERT) listOf(Dash.Amber, Dash.Orange, Dash.Amber) else listOf(Dash.Blue, Dash.Cyan, Dash.Blue)
     val labelColor = when (mode) {
         RingMode.IDLE -> Dash.Muted
         RingMode.ALERT -> Dash.Amber
-        else -> Dash.Teal
+        else -> Dash.Blue
     }
     Box(modifier.size(176.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
@@ -101,9 +101,9 @@ enum class Lamp { ON, OFF, ALERT }
 @Composable
 fun Telltale(icon: Painter, label: String, lamp: Lamp) {
     val color = when (lamp) {
-        Lamp.ON -> Dash.Teal
+        Lamp.ON -> Dash.Blue
         Lamp.ALERT -> Dash.Amber
-        Lamp.OFF -> Color(0xFF34444A)
+        Lamp.OFF -> Color(0xFF334155)
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
@@ -114,7 +114,7 @@ fun Telltale(icon: Painter, label: String, lamp: Lamp) {
         ) {
             Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
         }
-        Text(label.uppercase(), color = if (lamp == Lamp.OFF) Color(0xFF56656B) else Dash.Muted, fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
+        Text(label.uppercase(), color = if (lamp == Lamp.OFF) Color(0xFF64748B) else Dash.Muted, fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -126,12 +126,12 @@ fun GlowButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier)
             .fillMaxWidth()
             .height(54.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(Dash.Teal.copy(alpha = 0.07f))
-            .border(BorderStroke(1.5.dp, Dash.Teal.copy(alpha = 0.85f)), RoundedCornerShape(16.dp))
+            .background(Dash.Blue.copy(alpha = 0.07f))
+            .border(BorderStroke(1.5.dp, Dash.Blue.copy(alpha = 0.85f)), RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = Dash.Teal, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+        Text(text, color = Dash.Blue, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
     }
 }
 
@@ -156,7 +156,7 @@ fun AmberButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
 fun DashLink(text: String, onClick: () -> Unit) {
     Text(
         text,
-        color = Dash.Teal,
+        color = Dash.Blue,
         fontSize = 14.sp,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
@@ -182,11 +182,11 @@ fun DashTopBar(onOpenSettings: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column {
-            Text(stringResource(R.string.app_name).uppercase(), color = Dash.Teal, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
+            Text(stringResource(R.string.app_name).uppercase(), color = Dash.Blue, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
             Byline()
         }
         IconButton(onClick = onOpenSettings) {
-            Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.settings), tint = Dash.Teal)
+            Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.settings), tint = Dash.Blue)
         }
     }
 }

@@ -167,19 +167,19 @@ private fun NearbyRow(device: NearbyDevice, note: String, glow: Boolean, enabled
             .padding(vertical = 5.dp)
             .clip(shape)
             .background(Dash.Tile)
-            .border(1.dp, if (glow) Dash.Teal.copy(alpha = 0.8f) else Dash.TileBorder, shape)
+            .border(1.dp, if (glow) Dash.Blue.copy(alpha = 0.8f) else Dash.TileBorder, shape)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(42.dp).background(if (device.isCar) Dash.GlowTeal else Dash.Track, RoundedCornerShape(12.dp)),
+            Modifier.size(42.dp).background(if (device.isCar) Dash.GlowBlue else Dash.Track, RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painterResource(if (device.isCar) R.drawable.ic_car else R.drawable.ic_devices),
                 contentDescription = null,
-                tint = if (device.isCar) Dash.Teal else Dash.Muted,
+                tint = if (device.isCar) Dash.Blue else Dash.Muted,
             )
         }
         Spacer(Modifier.width(12.dp))

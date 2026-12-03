@@ -376,8 +376,8 @@ class CarDashboard(
             c("#22FFFFFF"), c("#F6EEFF"), c("#C6B3E3"), c("#E1B3FF"), c("#CDA8F5"), c("#1B1036"),
         )
         else -> Palette(
-            c("#0A0E12"), c("#111B22"), c("#18262F"), c("#0C1318"),
-            c("#1C2730"), c("#E8F1F2"), c("#8AA3A8"), c("#5EEAD4"), c("#0D9488"), Color.WHITE,
+            c("#0A0D14"), c("#111827"), c("#1A2433"), c("#0C111B"),
+            c("#1E293B"), c("#E8EEF6"), c("#94A3B8"), c("#60A5FA"), c("#1D4ED8"), Color.WHITE,
         )
     }
 

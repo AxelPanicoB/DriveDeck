@@ -222,13 +222,13 @@ class CarStatusPresentation(
 
     private companion object {
         // The phone's O21 dashboard palette (ui/theme/Theme.kt Dash).
-        val BACKGROUND = Color.parseColor("#0A0E12")
-        val SURFACE = Color.parseColor("#121A20")
-        val HIGHLIGHT = Color.parseColor("#0F2A2E")
-        val ACCENT = Color.parseColor("#5EEAD4")
-        val BRAND = Color.parseColor("#0D9488")
-        val MUTED = Color.parseColor("#8AA3A8")
-        val TEXT = Color.parseColor("#E8F1F2")
+        val BACKGROUND = Color.parseColor("#0A0D14")
+        val SURFACE = Color.parseColor("#111722")
+        val HIGHLIGHT = Color.parseColor("#0F1E3A")
+        val ACCENT = Color.parseColor("#60A5FA")
+        val BRAND = Color.parseColor("#1D4ED8")
+        val MUTED = Color.parseColor("#94A3B8")
+        val TEXT = Color.parseColor("#E8EEF6")
         val AMBER = Color.parseColor("#FBBF24")
         // About 5 car pixels per QR module, so a phone camera picks it up from the passenger seat.
         const val QR_DP = 200

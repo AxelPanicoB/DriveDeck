@@ -104,7 +104,7 @@ fun BrandBar(modifier: Modifier = Modifier) {
     Column(modifier.padding(horizontal = 24.dp, vertical = 18.dp)) {
         Text(
             stringResource(R.string.app_name).uppercase(),
-            color = Dash.Teal,
+            color = Dash.Blue,
             fontSize = 13.sp,
             fontWeight = FontWeight.ExtraBold,
             letterSpacing = 1.5.sp,
@@ -148,7 +148,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
                 when {
                     alert -> Dash.GlowAmber
                     state == HomeState.READY -> Dash.GlowIdle
-                    else -> Dash.GlowTeal
+                    else -> Dash.GlowBlue
                 },
             )
             .systemBarsPadding(),
@@ -300,12 +300,12 @@ private fun SuggestionTile(name: String, onClick: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(Dash.Tile)
-            .border(1.dp, Dash.Teal.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            .border(1.dp, Dash.Blue.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(R.drawable.ic_car), contentDescription = null, tint = Dash.Teal)
+        Icon(painterResource(R.drawable.ic_car), contentDescription = null, tint = Dash.Blue)
         Spacer(Modifier.width(12.dp))
         Text(stringResource(R.string.home_found_nearby, name), color = Dash.Text, style = MaterialTheme.typography.bodyLarge)
     }
