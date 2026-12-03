@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">AA Bridge</string>
+
+    <string name="car_waiting_title">Start Android Auto on your phone</string>
+    <string name="car_waiting_body">Open Android Auto, tap ⋮, then Start head unit server.</string>
+    <string name="car_starting">Starting Android Auto…</string>
+    <string name="car_not_responding_title">Android Auto isn\'t responding</string>
+    <string name="car_not_responding_body">On your phone, open Android Auto, tap ⋮, Stop head unit server, then Start head unit server.</string>
+    <string name="car_closed_title">Android Auto is closed</string>
+    <string name="car_open_aa">Open Android Auto</string>
+    <string name="menu_start_server" translatable="false">Start head unit server</string>
+    <string name="menu_stop_server" translatable="false">Stop head unit server</string>
+    <string name="notif_channel" translatable="false">Android Auto</string>
+    <string name="notif_needs_tap_title">Android Auto needs a tap</string>
+    <string name="notif_needs_tap_text">Your car is connected. Tap, then ⋮ → Start head unit server.</string>
+    <string name="notif_not_responding_title">Android Auto isn\'t responding</string>
+    <string name="notif_not_responding_text">Tap, then ⋮ → Stop head unit server, then Start head unit server.</string>
+    <string name="notif_open_aa">Open Android Auto</string>
+    <string name="home_ready_title">Ready to drive</string>
+    <string name="home_ready_body">Plug into the car, or go wireless.</string>
+    <string name="home_connect_wireless">Connect without a cable</string>
+    <string name="home_searching_body">Looking for your car… Keep the car screen on.</string>
+    <string name="home_use_another_car">Use another car</string>
+    <string name="home_connecting_title">Connecting…</string>
+    <string name="home_connecting_body">Android Auto will appear on your car screen.</string>
+    <string name="home_not_found_title">Can\'t find your car</string>
+    <string name="home_failed_title">Couldn\'t connect to %1$s</string>
+    <string name="home_not_found_body">Make sure the car screen is on and showing the phone-link page, and your phone is close by.</string>
+    <string name="home_try_again">Try again</string>
+    <string name="home_choose_car">Choose another car</string>
+    <string name="home_found_nearby">Found %1$s nearby</string>
+    <string name="home_wifi_off_title">Turn on Wi-Fi</string>
+    <string name="home_wifi_off_body">AA Bridge needs Wi-Fi on to reach your car. You don\'t have to join a network.</string>
+    <string name="home_wifi_settings">Wi-Fi settings</string>
+    <string name="home_disconnect">Disconnect</string>
+    <string name="home_send_logs">Send logs</string>
+    <string name="home_needs_tap_title">Start Android Auto</string>
+    <string name="home_needs_tap_body">Its server is off. One tap fixes it.</string>
+    <string name="home_connected_title">Connected</string>
+    <string name="home_connected_body">Android Auto is on your car screen.</string>
+    <string name="row_server">Android Auto server</string>
+    <string name="row_car">Car</string>
+    <string name="state_running">Running</string>
+    <string name="state_off">Off</string>
+    <string name="state_not_connected">Not connected</string>
+    <string name="state_connected">Connected</string>
+    <string name="open_aa">Open Android Auto</string>
+    <string name="settings">Settings</string>
+    <string name="help">Help</string>
+    <string name="setup_title">Let\'s set it up</string>
+    <string name="setup_subtitle">One time, about 2 minutes.</string>
+    <string name="setup_perm_title">Allow notifications, location and microphone</string>
+    <string name="setup_perm_body">Notifications tell you when Android Auto needs a tap. Location sets night mode. The microphone is for voice.</string>
+    <string name="setup_perm_button">Allow</string>
+    <string name="setup_dev_title">Turn on Android Auto developer mode</string>
+    <string name="setup_dev_body">In Android Auto settings, tap Version 10 times.</string>
+    <string name="setup_dev_done">I did this</string>
+    <string name="setup_server_title">Start Android Auto\'s server</string>
+    <string name="setup_server_body">Tap ⋮, then Start head unit server.</string>
+    <string name="setup_car_title">Connect to your car</string>
+    <string name="setup_car_body">Plug in, then choose AA Bridge and Always. Or connect without a cable.</string>
+    <string name="nearby_title">Nearby cars</string>
+    <string name="nearby_looking">Looking for your car…</string>
+    <string name="nearby_tap">Tap to connect</string>
+    <string name="nearby_your_car">Your car</string>
+    <string name="nearby_hint">Not listed? Make sure the car screen is on and showing the phone-link page.</string>
+    <string name="nearby_permission_title">Allow Nearby devices</string>
+    <string name="nearby_permission_body">AA Bridge needs Nearby devices to find your car.</string>
+    <string name="settings_wireless_car">Wireless car</string>
+    <string name="settings_forget">Forget</string>
+    <string name="settings_updates">Check for updates</string>
+    <string name="settings_about">About</string>
+    <string name="settings_advanced">Advanced</string>
+    <string name="settings_performance">Performance mode</string>
+    <string name="settings_performance_body">For phones that lag or get hot. Smoother, slightly less sharp.</string>
+    <string name="settings_aa_size">Android Auto size</string>
+    <string name="settings_aa_size_body">How big Android Auto looks on the car screen.</string>
+    <string name="aa_size_small">Smaller</string>
+    <string name="aa_size_normal">Normal</string>
+    <string name="aa_size_large">Larger</string>
+    <string name="aa_size_xlarge">Largest</string>
+    <string name="bt_channel">Car Bluetooth audio</string>
+    <string name="bt_missing_title">Connect Bluetooth to hear music</string>
+    <string name="bt_missing_text">The cable only carries the picture. Music and Android Auto sound reach the car over Bluetooth, and it isn\'t connected.</string>
+    <string name="bt_open_settings">Bluetooth settings</string>
+    <string name="battery_title">Battery saver may stop Android Auto</string>
+    <string name="battery_body_ours">Tap to let AA Bridge run without battery restrictions, so the car link isn\'t cut.</string>
+    <string name="battery_body_aa">Tap, then set Android Auto\'s Battery to No restrictions, so its head unit server stays on.</string>
+    <string name="battery_hint">Battery → No restrictions</string>
+    <string name="settings_reconnecting">Reconnecting Android Auto with the new setting…</string>
+    <string name="help_blank_q">The car screen shows nothing</string>
+    <string name="help_blank_a">Check the USB cable, then make sure Android Auto\'s server is running: open Android Auto, tap ⋮, Start head unit server.</string>
+    <string name="help_tap_q">Android Auto needs a tap</string>
+    <string name="help_tap_a">Android Auto\'s server stops when your phone restarts. Tap the notification, then ⋮ → Start head unit server.</string>
+    <string name="help_ask_q">My phone asks which app to open</string>
+    <string name="help_ask_a">Choose AA Bridge, then Always. It won\'t ask again.</string>
+    <string name="help_setup_again">Run setup again</string>
+    <string name="made_by">Made by Ali Morgan</string>
+    <string name="about_credit">Based on CarAALink by JObersi10</string>
+    <string name="about_license">Free and open source, GPL-3.0</string>
+    <string name="about_source">Source code</string>
+    <string name="fgs_channel">Car connection</string>
+    <string name="fgs_connecting">Connecting to your car…</string>
+    <string name="fgs_connected">Connected to your car</string>
+    <string name="fgs_problem">Connection problem, trying again…</string>
+    <string name="fgs_stop">Stop</string>
+    <string name="fgs_connected_wireless">Connected wirelessly to %1$s</string>
+    <string name="fgs_reconnecting_wireless">Reconnecting to %1$s…</string>
+    <string name="wireless_open_to_reconnect">Open AA Bridge to reconnect to %1$s</string>
+    <string name="ring_ready">Ready</string>
+    <string name="ring_searching">Searching</string>
+    <string name="ring_connecting">Connecting</string>
+    <string name="ring_connected">Connected</string>
+    <string name="ring_needs_tap">Needs a tap</string>
+    <string name="ring_not_found">Not found</string>
+    <string name="ring_wifi_off">Wi-Fi off</string>
+    <string name="tile_server">Server</string>
+    <string name="tile_car">Car</string>
+    <string name="tile_link">Link</string>
+    <string name="link_wireless_short">Wireless</string>
+    <string name="link_cable_short">Cable</string>
+
+    <!-- Support ask: Arabic on every phone, so these have no translations. -->
+    <string name="support_if_helped" translatable="false">لو الابلكيشن ساعدك واستفدت بيه</string>
+    <string name="support_popup_body" translatable="false">أنا علي، اللي عامل AA Bridge، وهيفضل مجاني. تقدر تدعمه بتمن فنجان قهوة، مثلاً 50 أو 100 جنيه، أو بأي مبلغ يريحك. ومفيش أي إلزام، ودعوة حلوة منك تفرق معايا زيها زي أي مبلغ.</string>
+    <string name="support_action" translatable="false">ادعم AA Bridge</string>
+    <string name="support_not_now" translatable="false">مش دلوقتي</string>
+    <string name="support_already" translatable="false">دعمت قبل كده</string>
+    <string name="support_thanks" translatable="false">شكرًا إنك دعمت AA Bridge.</string>
+    <string name="support_banner" translatable="false">لو الابلكيشن ساعدك، ادعمه بتمن فنجان قهوة</string>
+    <string name="support_instapay" translatable="false">InstaPay (داخل مصر)</string>
+    <string name="support_paypal" translatable="false">PayPal (خارج مصر)</string>
+    <string name="support_not_in_egypt" translatable="false">مش في مصر؟</string>
+    <string name="support_in_egypt" translatable="false">في مصر؟</string>
+    <string name="car_support_line" translatable="false">ادعمه بتمن فنجان قهوة، مثلاً 50 أو 100 جنيه</string>
+    <string name="car_support_open_aa" translatable="false">افتح Android Auto</string>
+</resources>

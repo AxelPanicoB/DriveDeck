@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="resolution_mode_entries">
+        <item>Igual a la pantalla del carro (auto)</item>
+        <item>Personalizada</item>
+    </string-array>
+
+    <string-array name="car_orientation_entries">
+        <item>Detectar del carro</item>
+        <item>Horizontal (pantalla ancha)</item>
+        <item>Vertical (pantalla alta)</item>
+    </string-array>
+
+    <string-array name="aa_fill_mode_entries">
+        <item>Ajustar (se ve todo, con barras negras)</item>
+        <item>Llenar (de orilla a orilla, recorta un poco)</item>
+    </string-array>
+
+    <string-array name="aa_audio_route_entries">
+        <item>Bluetooth si está conectado, si no el teléfono</item>
+        <item>Siempre micrófono y bocina del teléfono</item>
+        <item>El teléfono reproduce la música y los avisos (por su Bluetooth hacia el carro)</item>
+    </string-array>
+
+    <string-array name="usb_role_entries">
+        <item>Auto (confirmado: accesorio)</item>
+        <item>Forzar accesorio</item>
+        <item>Forzar host</item>
+    </string-array>
+</resources>

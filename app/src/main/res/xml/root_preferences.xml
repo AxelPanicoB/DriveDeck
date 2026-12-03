@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.preference.PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <PreferenceCategory android:title="Video">
+        <ListPreference
+            android:key="car_orientation"
+            android:title="Forma de la pantalla del carro"
+            android:summary="Se detecta sola de la pantalla del carro; cámbiala solo si está mal"
+            android:entries="@array/car_orientation_entries"
+            android:entryValues="@array/car_orientation_values"
+            android:defaultValue="auto" />
+        <ListPreference
+            android:key="video_resolution_mode"
+            android:title="Resolución"
+            android:summary="Usar la que reporta la pantalla del carro, o forzar un tamaño"
+            android:entries="@array/resolution_mode_entries"
+            android:entryValues="@array/resolution_mode_values"
+            android:defaultValue="auto" />
+        <EditTextPreference
+            android:key="video_resolution_custom_width"
+            android:title="Ancho personalizado (px)"
+            android:inputType="number" />
+        <EditTextPreference
+            android:key="video_resolution_custom_height"
+            android:title="Alto personalizado (px)"
+            android:inputType="number" />
+        <ListPreference
+            android:key="video_frame_rate"
+            android:title="Cuadros por segundo"
+            android:entries="@array/frame_rate_entries"
+            android:entryValues="@array/frame_rate_values"
+            android:defaultValue="30" />
+        <EditTextPreference
+            android:key="video_bitrate_kbps"
+            android:title="Calidad de video (kbps)"
+            android:inputType="number"
+            android:defaultValue="6000" />
+        <SwitchPreferenceCompat
+            android:key="video_dpi_auto"
+            android:title="Densidad (DPI) automática"
+            android:summary="Calcula la densidad según la resolución"
+            android:defaultValue="true" />
+        <EditTextPreference
+            android:key="video_dpi_manual"
+            android:title="DPI manual"
+            android:summary="Solo se usa con la densidad automática apagada"
+            android:inputType="number"
+            android:defaultValue="160" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="Audio">
+        <ListPreference
+            android:key="audio_sample_rate"
+            android:title="Frecuencia de muestreo"
+            android:entries="@array/sample_rate_entries"
+            android:entryValues="@array/sample_rate_values"
+            android:defaultValue="48000" />
+        <SwitchPreferenceCompat
+            android:key="audio_stereo"
+            android:title="Estéreo"
+            android:defaultValue="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="Android Auto">
+        <Preference
+            android:key="car_profiles"
+            android:title="Perfiles de carro"
+            android:summary="Guarda y carga los ajustes de video y Android Auto de cada carro (forma de pantalla, resolución, relleno, etc.)" />
+        <SwitchPreferenceCompat
+            android:key="video_downscale_720p"
+            android:title="Reducir resolución"
+            android:summary="Envía a Android Auto una imagen de 720p en vez de 1080p: menos pixeles con la misma calidad de transmisión, se ve menos pixeleado. Independiente de la resolución personalizada."
+            android:defaultValue="true" />
+        <ListPreference
+            android:key="aa_fill_mode"
+            android:title="Relleno de pantalla"
+            android:summary="Android Auto no tiene una resolución con la forma exacta de esta pantalla, así que hay que elegir una de estas"
+            android:entries="@array/aa_fill_mode_entries"
+            android:entryValues="@array/aa_fill_mode_values"
+            android:defaultValue="fit" />
+        <ListPreference
+            android:key="aa_audio_route"
+            android:title="Micrófono y bocina de Android Auto"
+            android:summary="Qué dispositivo maneja la voz y el audio de Android Auto"
+            android:entries="@array/aa_audio_route_entries"
+            android:entryValues="@array/aa_audio_route_values"
+            android:defaultValue="phone_direct" />
+        <SwitchPreferenceCompat
+            android:key="aa_auto_crop"
+            android:title="Recorte automático a la pantalla del carro"
+            android:summary="Calcula el recorte del video según el tamaño real de la pantalla del carro, en vez de dejar barras negras. Apágalo si se ve peor que solo Ajustar/Llenar."
+            android:defaultValue="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="Conexión">
+        <SwitchPreferenceCompat
+            android:key="auto_reconnect_usb"
+            android:title="Reconectar automáticamente"
+            android:summary="Vuelve a conectar sola si se cae la conexión USB"
+            android:defaultValue="true" />
+        <ListPreference
+            android:key="usb_role_override"
+            android:title="Forzar rol USB (depuración)"
+            android:summary="Confirmado: el teléfono es el accesorio USB y la pantalla del carro el host. Cámbialo solo para pruebas."
+            android:entries="@array/usb_role_entries"
+            android:entryValues="@array/usb_role_values"
+            android:defaultValue="auto" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="Actualizaciones">
+        <SwitchPreferenceCompat
+            android:key="update_auto_check"
+            android:title="Buscar automáticamente"
+            android:summary="Busca una vez al abrir la app; solo avisa si de verdad hay algo nuevo"
+            android:defaultValue="true" />
+        <Preference
+            android:key="check_for_updates_now"
+            android:title="Buscar actualizaciones ahora" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="Depuración">
+        <SwitchPreferenceCompat
+            android:key="debug_verbose_logging"
+            android:title="Registro detallado del protocolo"
+            android:summary="Registra cada mensaje de CarbitLink/Android Auto con su contenido en hexadecimal, incluidos los cuadros de video y audio (genera mucho registro; se exporta desde Herramientas de desarrollador)"
+            android:defaultValue="false" />
+        <SwitchPreferenceCompat
+            android:key="debug_overlay"
+            android:title="Indicadores en pantalla"
+            android:summary="Muestra fps, calidad y cuadros perdidos sobre el video y en esta app"
+            android:defaultValue="false" />
+        <SwitchPreferenceCompat
+            android:key="auto_save_crash_log"
+            android:title="Guardar registro de fallos en Descargas"
+            android:summary="Si la app falla, guarda el registro en Descargas automáticamente"
+            android:defaultValue="true" />
+        <Preference
+            android:key="developer_tools"
+            android:title="Herramientas de desarrollador"
+            android:summary="Exportar registros, vista previa del carro" />
+    </PreferenceCategory>
+
+</androidx.preference.PreferenceScreen>
