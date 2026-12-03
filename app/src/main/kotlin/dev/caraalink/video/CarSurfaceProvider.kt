@@ -17,8 +17,12 @@ class CarSurfaceProvider : ContentProvider() {
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         val context = context ?: return null
-        if (method != "surface" || arg == null || arg != CarShell.token(context)) return null
-        val surface = appsSurface?.takeIf { it.isValid } ?: return null
+        if (arg == null || arg != CarShell.token(context)) return null
+        val surface = when (method) {
+            "surface" -> appsSurface
+            "split" -> splitSurface
+            else -> null
+        }?.takeIf { it.isValid } ?: return null
         return Bundle().apply { putParcelable("surface", surface) }
     }
 
@@ -32,5 +36,7 @@ class CarSurfaceProvider : ContentProvider() {
     companion object {
         /** The apps area's surface on the car screen, while it's showing. */
         @Volatile var appsSurface: Surface? = null
+        /** Split screen: the second apps pane's surface, while it's showing. */
+        @Volatile var splitSurface: Surface? = null
     }
 }

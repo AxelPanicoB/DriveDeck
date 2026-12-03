@@ -446,6 +446,8 @@ class CarSession(
                 if (bounds != null) remote?.launchAt(component, bounds) else remote?.launch(component)
             }
             display.appClear = { remote?.clearApps() }
+            display.splitLauncher = { app -> remote?.launchSplit(app.component.flattenToString()) }
+            display.splitArea = { area -> remote?.splitArea(area) }
             display.appsArea = { area -> remote?.appsArea(area) }
             display.appsTouch = { on -> remote?.appsTouch(on) }
             display.appBack = { remote?.key(android.view.KeyEvent.KEYCODE_BACK) }
@@ -454,6 +456,8 @@ class CarSession(
         } else {
             display.appLauncher = null
             display.appClear = null
+            display.splitLauncher = null
+            display.splitArea = null
             display.appsArea = null
             display.appsTouch = null
             display.appBack = null

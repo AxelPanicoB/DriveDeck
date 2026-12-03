@@ -49,6 +49,11 @@ object CarShellServer {
     private var appsDisplay: VirtualDisplay? = null
     /** Where the apps display sits on the car screen; null while DriveDeck shows something else. */
     @Volatile private var appsArea: android.graphics.Rect? = null
+    /** Split screen: a second apps display next to the first, and where it sits; null while the split is closed. */
+    private var splitDisplay: VirtualDisplay? = null
+    @Volatile private var splitArea: android.graphics.Rect? = null
+    /** The pane touched last (true: the split one), which gets Back. */
+    @Volatile private var splitFocused = false
     /** False while DriveDeck covers the apps area (its app drawer): touches there are for DriveDeck then. */
     @Volatile private var appsTouch = true
     private var carDpi = 160
@@ -140,6 +145,11 @@ object CarShellServer {
                     val x = input.readInt(); val y = input.readInt(); val w = input.readInt(); val h = input.readInt()
                     onMain { setAppsArea(x, y, w, h) }
                 }
+                CarShell.OP_SPLIT_AREA -> {
+                    val x = input.readInt(); val y = input.readInt(); val w = input.readInt(); val h = input.readInt()
+                    onMain { setSplitArea(x, y, w, h) }
+                }
+                CarShell.OP_LAUNCH_SPLIT -> launchSplit(input.readUTF())
                 CarShell.OP_STOP -> onMain { stopVideo() }
                 CarShell.OP_RESTART -> restart(input.readUTF())
                 CarShell.OP_PING -> synchronized(output) { output.writeByte(CarShell.MSG_PONG); output.flush() }
@@ -199,6 +209,8 @@ object CarShellServer {
         encoder = null
         appsArea = null
         appsDisplay?.surface = null
+        splitArea = null
+        splitDisplay?.surface = null
         val vd = display ?: return
         vd.surface = null
         releaseDisplay?.let { main.removeCallbacks(it) }
@@ -215,6 +227,8 @@ object CarShellServer {
                             display = null
                             appsDisplay?.release()
                             appsDisplay = null
+                            splitDisplay?.release()
+                            splitDisplay = null
                         }
                     }
                 }
@@ -262,7 +276,13 @@ object CarShellServer {
             downTime = now
             val area = appsArea
             val apps = appsDisplay?.display?.displayId
-            touchTarget = if (appsTouch && area != null && apps != null && area.contains(carX.toInt(), carY.toInt())) {
+            val split = splitArea
+            val splitId = splitDisplay?.display?.displayId
+            touchTarget = if (appsTouch && split != null && splitId != null && split.contains(carX.toInt(), carY.toInt())) {
+                splitFocused = true
+                Triple(splitId, split.left.toFloat(), split.top.toFloat())
+            } else if (appsTouch && area != null && apps != null && area.contains(carX.toInt(), carY.toInt())) {
+                splitFocused = false
                 Triple(apps, area.left.toFloat(), area.top.toFloat())
             } else {
                 display?.display?.displayId?.let { Triple(it, 0f, 0f) }
@@ -284,7 +304,8 @@ object CarShellServer {
 
     private fun key(code: Int) {
         // Back and the like are for the phone app on screen, if one is.
-        val id = (if (appsArea != null) appsDisplay?.display?.displayId else null) ?: display?.display?.displayId ?: return
+        val split = if (splitFocused && splitArea != null) splitDisplay?.display?.displayId else null
+        val id = split ?: (if (appsArea != null) appsDisplay?.display?.displayId else null) ?: display?.display?.displayId ?: return
         val now = SystemClock.uptimeMillis()
         for (action in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
             val event = KeyEvent(now, now, action, code, 0, 0, -1, 0, 0, InputDevice.SOURCE_KEYBOARD)
@@ -331,11 +352,19 @@ object CarShellServer {
         // Phone apps go on the apps display while DriveDeck shows it; DriveDeck's own screens stay on the car display.
         val ours = component.startsWith(dev.caraalink.BuildConfig.APPLICATION_ID + "/")
         val id = (if (!ours && appsArea != null) appsDisplay?.display?.displayId else null) ?: car
+        if (id != car) splitFocused = false
         val mine = launches.incrementAndGet()
         // Our own screen (no bounds) takes over: stop keeping an app window in place.
         shown = if (bounds != null) Shown(id, component, bounds, mine) else null
         apps.execute { open(id, component, bounds) { launches.get() != mine } }
         startWatch()
+    }
+
+    /** Split screen: opens [component] full screen on the second apps display. */
+    private fun launchSplit(component: String) {
+        val id = splitDisplay?.display?.displayId ?: return log("split: no second display for $component")
+        splitFocused = true
+        apps.execute { open(id, component, null) { false } }
     }
 
     /** The app window that should be on the car screen right now, and where. */
@@ -401,6 +430,7 @@ object CarShellServer {
             run(listOf("am", "compat", "enable", "--no-kill", "OVERRIDE_ANY_ORIENTATION_TO_USER", pkg))
         }
         tasks(displayId).filter { it.freeform && pkg !in it.packages }.forEach { run(listOf("am", "stack", "remove", it.id)) }
+        bringOver(displayId, pkg)
         val args = mutableListOf("am", "start", "--display", displayId.toString())
         // Full screen unless asked otherwise: HyperOS leaves full-screen apps alone (Recents on the phone minimizes windows).
         args += listOf("--windowingMode", if (bounds != null) "5" else "1")
@@ -416,6 +446,27 @@ object CarShellServer {
         run(listOf("am", "stack", "remove", stuck))
         Thread.sleep(300)
         open(displayId, component, bounds, retry = false, superseded = superseded)
+    }
+
+    /**
+     * Split screen: an app lives on one display at a time, and starting it again only brings it up where it
+     * already is. So when [pkg] sits on the other apps display, move it here (or close it there, if that's refused).
+     */
+    private fun bringOver(displayId: Int, pkg: String) {
+        val panes = listOfNotNull(appsDisplay?.display?.displayId, splitDisplay?.display?.displayId)
+        if (displayId !in panes) return
+        for (other in panes) {
+            if (other == displayId) continue
+            val task = tasks(other).firstOrNull { pkg in it.packages } ?: continue
+            val moved = run(listOf("am", "display", "move-stack", task.id, displayId.toString()))
+            if (tasks(displayId).any { it.id == task.id }) {
+                log("moved $pkg (task ${task.id}) to display $displayId")
+            } else {
+                log("move $pkg to display $displayId refused ($moved), closing it there")
+                run(listOf("am", "stack", "remove", task.id))
+                Thread.sleep(200)
+            }
+        }
     }
 
     /** Sizes [pkg]'s window on display [displayId] to [bounds] once its task shows up there; the task id if it won't stay there. */
@@ -535,6 +586,31 @@ object CarShellServer {
         appsArea = if (appsDisplay != null) android.graphics.Rect(x, y, x + w, y + h) else null
     }
 
+    /** Puts the split pane's display at ([x], [y]) [w]x[h]; [w] 0 closes the split and the apps in it (they keep running). */
+    private fun setSplitArea(x: Int, y: Int, w: Int, h: Int) {
+        if (w <= 0 || h <= 0) {
+            splitArea = null
+            splitFocused = false
+            val vd = splitDisplay ?: return
+            vd.surface = null
+            // Hidden windows would keep an app on a display nobody sees, where opening it again wouldn't show it.
+            val id = vd.display.displayId
+            apps.execute { tasks(id).forEach { run(listOf("am", "stack", "remove", it.id)) } }
+            return
+        }
+        val surface = appsSurface("split") ?: return log("split area: DriveDeck gave no surface")
+        val vd = splitDisplay
+        if (vd == null) {
+            splitDisplay = createDisplay(SPLIT_DISPLAY_NAME, w, h, carDpi, surface)
+            log("split display ${splitDisplay?.display?.displayId} ${w}x$h at $x,$y")
+            splitDisplay?.display?.displayId?.let { keyboardHere(it) }
+        } else {
+            if (vd.display.mode.physicalWidth != w || vd.display.mode.physicalHeight != h) vd.resize(w, h, carDpi)
+            vd.surface = surface
+        }
+        splitArea = if (splitDisplay != null) android.graphics.Rect(x, y, x + w, y + h) else null
+    }
+
     /** Shows the keyboard on display [id] itself, so the car can type into the apps there. */
     @SuppressLint("PrivateApi")
     private fun keyboardHere(id: Int) {
@@ -549,7 +625,7 @@ object CarShellServer {
 
     /** Asks DriveDeck (through its token-guarded provider) for the surface its car screen shows the apps in. */
     @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
-    private fun appsSurface(): android.view.Surface? = runCatching {
+    private fun appsSurface(which: String = "surface"): android.view.Surface? = runCatching {
         val authority = dev.caraalink.BuildConfig.APPLICATION_ID + ".carsurface"
         val am = Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null)!!
         val binder = android.os.Binder()
@@ -561,7 +637,7 @@ object CarShellServer {
                 it.name == "call" && it.parameterTypes.size == 5 && it.parameterTypes[0] == android.content.AttributionSource::class.java
             }
             val who = android.content.AttributionSource.Builder(android.os.Process.myUid()).setPackageName("com.android.shell").build()
-            val result = call.invoke(provider, who, authority, "surface", token, null) as android.os.Bundle?
+            val result = call.invoke(provider, who, authority, which, token, null) as android.os.Bundle?
             result?.classLoader = android.view.Surface::class.java.classLoader
             @Suppress("DEPRECATION")
             result?.getParcelable<android.view.Surface>("surface")
@@ -591,6 +667,7 @@ object CarShellServer {
 
     private const val DISPLAY_NAME = "DriveDeck car"
     private const val APPS_DISPLAY_NAME = "DriveDeck apps"
+    private const val SPLIT_DISPLAY_NAME = "DriveDeck apps 2"
     private const val KEEP_DISPLAY_MS = 30_000L
     private const val XIAOMI_FREEFORM_SCALE = 0.7f
     private const val WATCH_MS = 2_000L

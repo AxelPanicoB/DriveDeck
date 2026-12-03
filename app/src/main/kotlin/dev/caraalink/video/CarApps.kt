@@ -64,6 +64,11 @@ object CarApps {
 
     private fun prefs(context: Context) = context.getSharedPreferences("car_apps", Context.MODE_PRIVATE)
 
+    /** Split screen: the first pane's share of the room, as the driver last left it. */
+    fun splitRatio(context: Context): Float = prefs(context).getFloat("split_ratio", 0.5f)
+
+    fun setSplitRatio(context: Context, ratio: Float) = prefs(context).edit().putFloat("split_ratio", ratio).apply()
+
     /** The rail's apps as the driver arranged them, or null while they haven't. */
     private fun picked(context: Context): List<String>? =
         prefs(context).getString("rail", null)?.split(',')?.filter { it.isNotEmpty() }

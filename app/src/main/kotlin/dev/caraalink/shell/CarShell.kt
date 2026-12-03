@@ -37,7 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger
 object CarShell {
 
     const val PORT = 47231
-    const val PROTOCOL = 4
+    const val PROTOCOL = 5
     const val PID_FILE = "/data/local/tmp/drivedeck_car.pid"
     private const val LEGACY_PID_FILE = "/data/local/tmp/aabridge_car.pid"
 
@@ -53,6 +53,9 @@ object CarShell {
     const val OP_CLEAR_APPS = 10
     const val OP_APPS_AREA = 11
     const val OP_APPS_TOUCH = 12
+    /** Split screen: where the second apps display sits (w 0: split closed), and opening an app there. */
+    const val OP_SPLIT_AREA = 13
+    const val OP_LAUNCH_SPLIT = 14
 
     const val MSG_DISPLAY = 1
     const val MSG_FRAME = 2
@@ -319,6 +322,10 @@ object CarShell {
         fun appsArea(x: Int, y: Int, w: Int, h: Int) = send {
             it.writeByte(OP_APPS_AREA); it.writeInt(x); it.writeInt(y); it.writeInt(w); it.writeInt(h)
         }
+        fun splitArea(x: Int, y: Int, w: Int, h: Int) = send {
+            it.writeByte(OP_SPLIT_AREA); it.writeInt(x); it.writeInt(y); it.writeInt(w); it.writeInt(h)
+        }
+        fun launchSplit(component: String) = send { it.writeByte(OP_LAUNCH_SPLIT); it.writeUTF(component) }
         fun stopVideo() = send { it.writeByte(OP_STOP) }
 
         /** Reads helper messages until the connection ends. Call from a dedicated thread. */

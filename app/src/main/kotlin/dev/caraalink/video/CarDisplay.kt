@@ -41,6 +41,11 @@ class CarDisplay(
     @Volatile var appsArea: ((Rect?) -> Unit)? = null
     /** Car apps mode: whether touches on the apps area go to the apps (not while our drawer covers it). */
     @Volatile var appsTouch: ((Boolean) -> Unit)? = null
+    /** Split screen: opens a phone app in the second pane, and tells the helper where that pane is (null: closed). */
+    @Volatile var splitLauncher: ((CarApp) -> Unit)? = null
+    @Volatile var splitArea: ((Rect?) -> Unit)? = null
+    /** Split screen: opens as soon as the second pane is up. */
+    private var pendingSplit: CarApp? = null
     private var presentation: Dialog? = null
     /** Car apps mode: our car screen with the rail, the apps area and the home column. */
     private var home: CarHome? = null
@@ -102,6 +107,23 @@ class CarDisplay(
         host.show(h.root)
         h.showApp()
         launchInArea(app)
+    }
+
+    /** Split screen: [app] in a second pane next to the app that's open. */
+    fun openSplit(app: CarApp) = main.post {
+        val h = home ?: return@post
+        if (splitLauncher == null || mode != Mode.APP) return@post
+        logger.log("open split ${app.packageName}")
+        h.showSplit()
+        if (h.splitReady) splitLauncher?.invoke(app) else pendingSplit = app
+    }
+
+    private fun onSplitArea(area: Rect?) {
+        splitArea?.invoke(area)
+        if (area != null) pendingSplit?.let {
+            pendingSplit = null
+            splitLauncher?.invoke(it)
+        }
     }
 
     private fun launchInArea(app: CarApp) {
@@ -203,6 +225,8 @@ class CarDisplay(
                 onBack = { appBack?.invoke() },
                 onAppsArea = { onAppsArea(it) },
                 onAppsTouch = { appsTouch?.invoke(it) },
+                onOpenSplit = { openSplit(it) },
+                onSplitArea = { onSplitArea(it) },
             ).also { home = it }
         }
 
@@ -235,6 +259,7 @@ class CarDisplay(
         home?.hide()
         home = null
         pendingApp = null
+        pendingSplit = null
         if (external != null) CarHostActivity.close()
         carDisplay?.release()
         carDisplay = null

@@ -53,6 +53,10 @@ class CarHome(
     private val onAppsArea: (Rect?) -> Unit,
     /** Touches on the apps area: to the apps, or (false) to us while the drawer covers them. */
     private val onAppsTouch: (Boolean) -> Unit,
+    /** Split screen: open this app in the second pane. */
+    private val onOpenSplit: (CarApp) -> Unit = {},
+    /** Split screen: where the second pane sits now, or null once it's closed. */
+    private val onSplitArea: (Rect?) -> Unit = {},
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val logger = DiagnosticLogger(context, "car-home")
@@ -77,6 +81,15 @@ class CarHome(
     private lateinit var battery: TextView
     private lateinit var columnView: View
     private lateinit var apps: SurfaceView
+    /** Split screen: the second pane, the bar between the panes, and the rail button that opens or closes it. */
+    private lateinit var split: SurfaceView
+    private lateinit var divider: FrameLayout
+    private lateinit var splitButton: ImageView
+    private var splitOn = false
+    /** The first pane's share of the room the two panes have, as the driver last left it. */
+    private var ratio = CarApps.splitRatio(context)
+    /** The drawer picks the app for the second pane, not the main one. */
+    private var pickingSplit = false
     private var lastFix = 0L
     private var shownArt: Bitmap? = null
     private var shownShortcuts = ""
@@ -100,6 +113,10 @@ class CarHome(
     var appsReady = false
         private set
 
+    /** Whether the second pane is up, so an app opened there now shows at once. */
+    var splitReady = false
+        private set
+
     /** The whole screen; built once, put into the host activity each time it shows. */
     val root: FrameLayout by lazy { build() }
 
@@ -109,15 +126,54 @@ class CarHome(
     /** A phone app is open: only the rail, with Back and Home; the app takes the rest. */
     fun showApp() = setMode(app = true)
 
+    /** Split screen: makes room for the second pane next to the app that's open. */
+    fun showSplit() {
+        if (!appMode) setMode(app = true)
+        if (splitOn) return
+        logger.log("split screen on, ${(ratio * 100).roundToInt()} %")
+        splitOn = true
+        layoutPanes()
+    }
+
+    /** Closes the second pane; the main app takes the room again. */
+    fun closeSplit() {
+        if (!splitOn) return
+        logger.log("split screen off")
+        splitOn = false
+        layoutPanes()
+    }
+
+    /** Sizes and places the panes: the main one right of the rail, then (split) the bar and the second one. */
+    private fun layoutPanes() {
+        val room = width - railWidth - if (appMode) 0 else columnWidth
+        val bar = dp(DIVIDER)
+        val first = if (splitOn) ((room - bar) * ratio).roundToInt() else room
+        apps.layoutParams = (apps.layoutParams as FrameLayout.LayoutParams).apply {
+            leftMargin = railWidth
+            width = first
+        }
+        val on = splitOn && appMode
+        divider.visibility = if (on) View.VISIBLE else View.GONE
+        split.visibility = if (on) View.VISIBLE else View.GONE
+        if (on) {
+            divider.translationX = 0f
+            divider.layoutParams = (divider.layoutParams as FrameLayout.LayoutParams).apply { leftMargin = railWidth + first; width = bar }
+            split.layoutParams = (split.layoutParams as FrameLayout.LayoutParams).apply {
+                leftMargin = railWidth + first + bar
+                width = room - first - bar
+            }
+        }
+        splitButton.setImageResource(if (splitOn) R.drawable.ic_split_close else R.drawable.ic_split)
+        splitButton.visibility = if (appMode) View.VISIBLE else View.GONE
+    }
+
     @SuppressLint("MissingPermission")
     private fun setMode(app: Boolean) {
         closeDrawer()
         appMode = app
+        if (!app) splitOn = false
         columnView.visibility = if (app) View.GONE else View.VISIBLE
-        apps.layoutParams = (apps.layoutParams as FrameLayout.LayoutParams).apply {
-            leftMargin = railWidth
-            width = this@CarHome.width - railWidth - if (app) 0 else columnWidth
-        }
+        layoutPanes()
         bottomButton.text = if (app) "⌂" else "▦"
         if (!running) {
             running = true
@@ -160,6 +216,24 @@ class CarHome(
         root.addView(apps, FrameLayout.LayoutParams(width - railWidth - columnWidth, ViewGroup.LayoutParams.MATCH_PARENT).apply {
             leftMargin = railWidth
         })
+        split = SurfaceView(ui).apply { visibility = View.GONE }
+        split.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) = Unit
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, w: Int, h: Int) {
+                CarSurfaceProvider.splitSurface = holder.surface
+                splitReady = true
+                val left = (split.layoutParams as FrameLayout.LayoutParams).leftMargin
+                onSplitArea(Rect(left, 0, left + w, h))
+            }
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                splitReady = false
+                CarSurfaceProvider.splitSurface = null
+                onSplitArea(null)
+            }
+        })
+        root.addView(split, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
+        divider = divider()
+        root.addView(divider, FrameLayout.LayoutParams(dp(DIVIDER), ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(rail(), FrameLayout.LayoutParams(railWidth, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START))
         columnView = column()
         root.addView(columnView, FrameLayout.LayoutParams(columnWidth, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END))
@@ -189,6 +263,15 @@ class CarHome(
             gravity = Gravity.CENTER_HORIZONTAL
         }
         rail.addView(shortcuts, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 0, 1f).apply { topMargin = dp(6) })
+        splitButton = iconButton(R.drawable.ic_split) {
+            if (splitOn) {
+                closeSplit()
+            } else {
+                logger.log("rail: split screen, pick an app")
+                openDrawer(forSplit = true)
+            }
+        }.apply { visibility = View.GONE }
+        rail.addView(splitButton, square(56).apply { bottomMargin = dp(10) })
         bottomButton = roundButton("▦", CARD, TEXT, 24f) {
             if (appMode) {
                 logger.log("rail: home")
@@ -274,11 +357,48 @@ class CarHome(
         return column
     }
 
+    /** The bar between the panes: drag it to give one side more room; the panes follow when it's let go. */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun divider(): FrameLayout {
+        val bar = FrameLayout(ui).apply {
+            setBackgroundColor(BG)
+            visibility = View.GONE
+        }
+        bar.addView(View(ui).apply { background = round(MUTED, 3) },
+            FrameLayout.LayoutParams(dp(6), dp(72), Gravity.CENTER))
+        var startX = 0f
+        bar.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    startX = e.rawX
+                    v.alpha = 0.6f
+                }
+                android.view.MotionEvent.ACTION_MOVE -> v.translationX = e.rawX - startX
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    v.alpha = 1f
+                    val room = width - railWidth - dp(DIVIDER)
+                    val first = (v.layoutParams as FrameLayout.LayoutParams).leftMargin - railWidth + v.translationX
+                    v.translationX = 0f
+                    val next = (first / room).coerceIn(MIN_RATIO, 1f - MIN_RATIO)
+                    if (kotlin.math.abs(next - ratio) > 0.01f) {
+                        ratio = next
+                        CarApps.setSplitRatio(context, ratio)
+                        logger.log("split screen resized to ${(ratio * 100).roundToInt()} %")
+                        layoutPanes()
+                    }
+                }
+            }
+            true
+        }
+        return bar
+    }
+
     // --- app drawer ---
 
-    private fun openDrawer() {
+    private fun openDrawer(forSplit: Boolean = false) {
         if (drawer != null) return
-        logger.log("app drawer opened")
+        pickingSplit = forSplit
+        logger.log(if (forSplit) "app drawer opened for the split screen" else "app drawer opened")
         val all = CarApps.loadAll(context)
         val page = LinearLayout(ui).apply {
             orientation = LinearLayout.VERTICAL
@@ -289,7 +409,7 @@ class CarHome(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        head.addView(label(ui.getString(R.string.car_all_apps), 22f, TEXT, bold = true).apply { gravity = Gravity.START },
+        head.addView(label(ui.getString(if (forSplit) R.string.car_split_pick else R.string.car_all_apps), 22f, TEXT, bold = true).apply { gravity = Gravity.START },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         head.addView(roundButton("✕", CARD, TEXT, 22f) { closeDrawer() }, square(56))
         page.addView(head)
@@ -344,9 +464,10 @@ class CarHome(
         addView(ImageView(ui).apply { setImageDrawable(app.icon) }, square(64))
         addView(oneLine(label(app.label, 13f, TEXT)), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
         setOnClickListener {
-            logger.log("drawer: ${app.packageName}")
+            val forSplit = pickingSplit
+            logger.log("drawer${if (forSplit) " (split)" else ""}: ${app.packageName}")
             closeDrawer()
-            onOpenApp(app)
+            if (forSplit) onOpenSplit(app) else onOpenApp(app)
         }
     }
 
@@ -452,6 +573,15 @@ class CarHome(
         setOnClickListener { onClick() }
     }
 
+    private fun iconButton(icon: Int, onClick: () -> Unit) = ImageView(ui).apply {
+        setImageResource(icon)
+        scaleType = ImageView.ScaleType.CENTER_INSIDE
+        setPadding(dp(14), dp(14), dp(14), dp(14))
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(CARD) }
+        isClickable = true
+        setOnClickListener { onClick() }
+    }
+
     private fun label(text: String, size: Float, color: Int, bold: Boolean = false) = TextView(ui).apply {
         this.text = text
         textSize = size
@@ -482,6 +612,8 @@ class CarHome(
     private companion object {
         const val RAIL = 84
         const val COLUMN = 400
+        const val DIVIDER = 24
+        const val MIN_RATIO = 0.3f
         const val SHORTCUTS = 6
         const val TICK_MS = 2_000L
         const val STALE_MS = 5_000L

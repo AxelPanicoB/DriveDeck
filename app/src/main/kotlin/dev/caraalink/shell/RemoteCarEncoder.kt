@@ -80,6 +80,13 @@ class RemoteCarEncoder(
         if (area == null) client?.appsArea(0, 0, 0, 0) else client?.appsArea(area.left, area.top, area.width(), area.height())
     }
 
+    /** Split screen: where the second apps pane is, or null when the split is closed. */
+    fun splitArea(area: android.graphics.Rect?) {
+        if (area == null) client?.splitArea(0, 0, 0, 0) else client?.splitArea(area.left, area.top, area.width(), area.height())
+    }
+
+    fun launchSplit(component: String) { client?.launchSplit(component) }
+
     override fun release() {
         client?.stopVideo()
         client?.close()
