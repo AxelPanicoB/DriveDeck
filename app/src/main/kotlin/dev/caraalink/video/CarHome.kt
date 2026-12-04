@@ -125,10 +125,22 @@ class CarHome(
     val root: FrameLayout by lazy { build() }
 
     /** The home screen: rail and column, the map between them. */
-    fun showHome() = setMode(app = false)
+    fun showHome() {
+        current = null
+        setMode(app = false)
+    }
 
     /** A phone app is open: only the rail, with Back and Home; the app takes the rest. */
-    fun showApp() = setMode(app = true)
+    fun showApp(pkg: String? = null) {
+        current = pkg
+        setMode(app = true)
+    }
+
+    /** The app on screen (main pane), null on the map home. */
+    private var current: String? = null
+    /** When music was last seen playing, to play it again on the next connection if it was on when the car left. */
+    private var musicAt = 0L
+    private var resumed = false
 
     /** Split screen: makes room for the second pane next to the app that's open. */
     fun showSplit() {
@@ -214,6 +226,10 @@ class CarHome(
         dev.caraalink.service.CarNotices.removed = { key -> main.post { if (key == shownKey) dropNotice() } }
         dev.caraalink.service.CarNotices.wake(context)
         if (!running) {
+            if (!resumed) {
+                resumed = true
+                main.postDelayed({ resumeOnConnect() }, RESUME_DELAY_MS)
+            }
             running = true
             main.removeCallbacks(tick)
             main.postDelayed(tick, TICK_MS)
@@ -229,6 +245,7 @@ class CarHome(
 
     /** Stops the live updates (another car screen takes over). */
     fun hide() {
+        if (running) CarApps.noteLeft(context, if (appMode) current else null, SystemClock.elapsedRealtime() - musicAt < TICK_MS * 3)
         running = false
         main.removeCallbacksAndMessages(null)
         runCatching { locations?.removeUpdates(gps) }
@@ -1070,6 +1087,56 @@ class CarHome(
         speed.text = if (fix.hasSpeed()) "${(fix.speed * 3.6f).roundToInt()} km/h" else "-- km/h"
     }
 
+    /**
+     * Like Android Auto: back in the car, what was on comes back. The app that was open when the car left
+     * (within [RESUME_APP_MS]: a stop for gas, not yesterday's trip), and the music if it was playing.
+     */
+    private fun resumeOnConnect() {
+        if (!running) return
+        val app = CarApps.left(context, RESUME_APP_MS)
+        if (app != null && !appMode && current == null && app.packageName != CarApps.mapApp(context)?.packageName) {
+            logger.log("connected again: opening ${app.packageName}, open when the car left")
+            onOpenApp(app)
+        }
+        if (CarApps.musicWhenLeft(context, RESUME_APP_MS)) {
+            val now = runCatching { NowPlaying.current(context) }.getOrNull()
+            if (now?.playing != true) {
+                logger.log("connected again: music was playing when the car left, playing it")
+                runCatching { NowPlaying.press(context, NowPlaying.Button.PLAY_PAUSE) }
+            }
+        }
+    }
+
+    /**
+     * The phone works hard on the car (screens, maps, charging, often in the sun): say so on the car screen
+     * when it gets too hot or the battery runs low, before Android slows it down or it switches off.
+     */
+    private var hotWarnedAt = 0L
+    private var lowWarnedAt = 101
+
+    private fun checkPhone() {
+        val s = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return
+        val temp = s.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f
+        val l = s.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = s.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+        val level = if (l >= 0 && scale > 0) l * 100 / scale else null
+        val charging = s.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+        if (charging) lowWarnedAt = 101
+        if (notice != null) return // don't cover a message: next time
+        val now = SystemClock.elapsedRealtime()
+        if (temp >= HOT_C && (hotWarnedAt == 0L || now - hotWarnedAt > HOT_REPEAT_MS)) {
+            hotWarnedAt = now
+            logger.log("phone hot: $temp C")
+            showCard(ui.getString(R.string.car_phone_hot, temp.roundToInt()), ui.getString(R.string.car_phone_hot_hint), R.drawable.ic_battery, WARN_MS)
+            return
+        }
+        if (level != null && !charging && level <= LOW_LEVEL && level <= lowWarnedAt - 5) {
+            lowWarnedAt = level
+            logger.log("phone battery low: $level %")
+            showCard(ui.getString(R.string.car_phone_low, level), ui.getString(R.string.car_phone_low_hint), R.drawable.ic_battery, WARN_MS)
+        }
+    }
+
     private fun openCounted(app: CarApp) {
         CarApps.noteOpened(context, app.packageName)
         onOpenApp(app)
@@ -1113,6 +1180,7 @@ class CarHome(
         refreshShortcuts()
         refreshNight()
         refreshCall()
+        checkPhone()
         if (SystemClock.elapsedRealtime() - lastFix > STALE_MS) speed.text = "-- km/h"
         if (appMode) return
         val track = runCatching { NowPlaying.shown(context) }.getOrNull()
@@ -1155,6 +1223,7 @@ class CarHome(
     private fun refreshShortcuts() {
         val track = runCatching { NowPlaying.shown(context) }.getOrNull()
         musicPackage = track?.packageName
+        if (track?.playing == true) musicAt = SystemClock.elapsedRealtime()
         val wanted = if (CarApps.railPicked(context)) CarApps.rail(context) else buildList {
             CarApps.mapApp(context)?.let { add(it) }
             track?.packageName?.let { pkg -> CarApps.forPackage(context, pkg)?.let { add(it) } }
@@ -1254,6 +1323,12 @@ class CarHome(
         const val PER_ROW = 8
         const val KEY_DEL = "\u0000del"
         const val NOTICE_MS = 10_000L
+        const val RESUME_DELAY_MS = 3_000L
+        const val RESUME_APP_MS = 2 * 60 * 60_000L
+        const val HOT_C = 44f
+        const val HOT_REPEAT_MS = 15 * 60_000L
+        const val LOW_LEVEL = 15
+        const val WARN_MS = 12_000L
         const val GEMINI = "com.google.android.apps.bard"
         const val CALL_DELAY_MS = 4_000L
         const val CALL_CARD_MS = 45_000L

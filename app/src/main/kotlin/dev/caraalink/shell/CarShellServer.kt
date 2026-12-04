@@ -405,6 +405,7 @@ object CarShellServer {
                     apps.execute {
                         try {
                             if (panes) callToPhone()
+                            if (panes) navToCar()
                             check()
                         } finally { checkQueued.set(false) }
                     }
@@ -433,6 +434,20 @@ object CarShellServer {
                 log("call screen sent to the phone: ${moved.ifEmpty { "ok" }}")
             }
         }
+    }
+
+    /**
+     * Driver apps (DiDi, Uber, InDrive) and WhatsApp locations hand the route to Maps or Waze, which then
+     * opened on the phone's screen (or pulled the car's Maps over to it). The route belongs on the car.
+     */
+    private fun navToCar() {
+        val target = appsDisplay?.display?.displayId ?: return
+        val top = tasks(0).firstOrNull() ?: return
+        if (!top.visible || top.packages.none { it in NAV_APPS }) return
+        if (top.activities.any { IN_CALL.containsMatchIn(it) }) return
+        noPip(top.packages.first { it in NAV_APPS })
+        val moved = run(listOf("am", "display", "move-stack", top.id, target.toString()))
+        log("${top.packages.first()} opened on the phone: sent to the car ${moved.ifEmpty { "ok" }}")
     }
 
     private fun check() {
@@ -830,6 +845,8 @@ object CarShellServer {
     /** HyperOS/MIUI's own app op for "autostart". */
     private const val MIUI_AUTOSTART = "10008"
     private const val FOLLOW_MS = 25_000L
+    /** Navigation apps: on the car while it's connected. */
+    private val NAV_APPS = setOf("com.google.android.apps.maps", "com.waze", "com.google.android.apps.mapslite")
     private val ASSISTANTS = setOf(
         "com.google.android.googlequicksearchbox", "com.google.android.apps.bard", "com.google.android.apps.googleassistant",
     )

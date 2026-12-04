@@ -83,6 +83,26 @@ object CarApps {
         prefs(context).edit().putString("uses", now.entries.joinToString(",") { "${it.key}=${it.value}" }).apply()
     }
 
+    // --- the app left open when the car went away, to open again on the next connection ---
+
+    /** [pkg]: the app on screen when the car disconnected, null if it was the map home. */
+    fun noteLeft(context: Context, pkg: String?, music: Boolean) =
+        prefs(context).edit().putString("left", pkg).putBoolean("left_music", music)
+            .putLong("left_at", System.currentTimeMillis()).apply()
+
+    /** Whether music was playing when the car left, less than [maxAgeMs] ago. */
+    fun musicWhenLeft(context: Context, maxAgeMs: Long): Boolean {
+        val p = prefs(context)
+        return p.getBoolean("left_music", false) && System.currentTimeMillis() - p.getLong("left_at", 0) <= maxAgeMs
+    }
+
+    /** The app to open again, if the car left with one on screen less than [maxAgeMs] ago. */
+    fun left(context: Context, maxAgeMs: Long): CarApp? {
+        val p = prefs(context)
+        if (System.currentTimeMillis() - p.getLong("left_at", 0) > maxAgeMs) return null
+        return p.getString("left", null)?.let { forPackage(context, it) }
+    }
+
     /** The [count] apps of [all] opened most on the car, most first. */
     fun mostUsed(context: Context, all: List<CarApp>, count: Int): List<CarApp> {
         val n = uses(context)

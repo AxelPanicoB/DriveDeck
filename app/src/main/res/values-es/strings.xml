@@ -270,4 +270,8 @@
     <string name="dd_help_recents_a">No. Las apps del carro no aparecen en Recientes del celular para que no las cierres por accidente.</string>
     <string name="dd_help_compat_q">¿Qué celulares y carros funcionan?</string>
     <string name="dd_help_compat_a">Celulares con Android 11 o más nuevo (14+ recomendado). Carros con estéreo QDLink o CarbitLink por cable USB. Con Android 10 o si tu celular no es compatible, DriveDeck usa Android Auto.</string>
+    <string name="car_phone_hot">El celular está muy caliente (%1$d °C)</string>
+    <string name="car_phone_hot_hint">Sácalo del sol o de la funda, o cierra apps que no estés usando.</string>
+    <string name="car_phone_low">Batería del celular al %1$d %%</string>
+    <string name="car_phone_low_hint">No se está cargando: revisa el cable.</string>
 </resources>

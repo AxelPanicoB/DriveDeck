@@ -109,7 +109,7 @@ class CarDisplay(
         presentation = null
         val h = carHome(display)
         host.show(h.root)
-        h.showApp()
+        h.showApp(app.packageName)
         launchInArea(app)
     }
 

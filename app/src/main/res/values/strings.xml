@@ -290,4 +290,8 @@
     <string name="dd_help_recents_a">No. Car apps are kept out of the phone Recents so you cannot close them by accident.</string>
     <string name="dd_help_compat_q">Which phones and cars work?</string>
     <string name="dd_help_compat_a">Phones with Android 11 or newer (14+ recommended). Cars with a QDLink or CarbitLink head unit over USB. On Android 10, or if your phone is not supported, DriveDeck uses Android Auto.</string>
+    <string name="car_phone_hot">Your phone is hot (%1$d °C)</string>
+    <string name="car_phone_hot_hint">Take it out of the sun or its case, or close unused apps.</string>
+    <string name="car_phone_low">Phone battery at %1$d %%</string>
+    <string name="car_phone_low_hint">Not charging: check the cable.</string>
 </resources>
