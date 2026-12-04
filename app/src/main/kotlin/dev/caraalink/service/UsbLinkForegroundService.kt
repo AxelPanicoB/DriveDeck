@@ -240,19 +240,28 @@ class UsbLinkForegroundService : Service() {
      * try to start it here anyway, the phone's hotspot may be enough. If it comes up, start the session again
      * so the car gets the apps screen.
      */
+    private val helperCheck = java.util.concurrent.atomic.AtomicBoolean(false)
+
     private fun helperAtCar(accessory: UsbAccessory) {
         val app = applicationContext
         if (!AppSettings.carApps(app) || !dev.caraalink.shell.CarShell.isPaired(app)) return
+        // One look at a time: a car that reconnects every few seconds shouldn't pile them up.
+        if (!helperCheck.compareAndSet(false, true)) return
         Thread({
-            val shell = dev.caraalink.shell.CarShell
-            // Android 11 restarts debugging a moment after the car appears: look once it has.
-            if (shell.needsLocal) Thread.sleep(3_000)
-            if (shell.isRunning(app)) return@Thread
-            Log.i(TAG, "helper not running at the car: trying to start it")
-            // Android 11: plugging in restarted debugging and took the helper down; no Wi-Fi needed to bring it back.
-            val local = shell.needsLocal && shell.localReady(app) && shell.startLocal(app).isSuccess
-            if (local || (shell.autoStart(app) && shell.isRunning(app))) {
-                handler.post { if (!stopping && pendingAccessory != null) beginSession(accessory) }
+            try {
+                val shell = dev.caraalink.shell.CarShell
+                // Some phones (Android 11, some MediaTek ones on 14) restart debugging a moment after the car
+                // appears, taking the helper down with it: look once that has happened.
+                Thread.sleep(3_000)
+                if (shell.isRunning(app)) return@Thread
+                Log.i(TAG, "helper not running at the car: trying to start it")
+                // Android 11: plugging in restarted debugging and took the helper down; no Wi-Fi needed to bring it back.
+                val local = shell.needsLocal && shell.localReady(app) && shell.startLocal(app).isSuccess
+                if (local || (shell.autoStart(app) && shell.isRunning(app))) {
+                    handler.post { if (!stopping && pendingAccessory != null) beginSession(accessory) }
+                }
+            } finally {
+                helperCheck.set(false)
             }
         }, "helper-at-car").apply { isDaemon = true }.start()
     }
@@ -266,7 +275,8 @@ class UsbLinkForegroundService : Service() {
         }
         ConnectionStateHolder.update { it.copy(link = CarLink.CABLE, wireless = WirelessPhase.IDLE, suggestion = null) }
         Log.i(TAG, "beginSession: ${accessory.manufacturer}/${accessory.model}")
-        if (fresh) helperAtCar(accessory)
+        // Every time, not only on a fresh plug-in: cars that reconnect take the helper down on some phones.
+        helperAtCar(accessory)
         sniffer?.stop()
         adbProbe?.stop()
         session?.stop()

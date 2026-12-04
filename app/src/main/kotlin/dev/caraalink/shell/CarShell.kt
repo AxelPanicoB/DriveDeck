@@ -302,8 +302,11 @@ object CarShell {
         Thread({
             Thread.sleep(delayMs)
             if (isRunning(context)) return@Thread
-            val r = startLocal(context)
-            DiagnosticLogger(context, "car-shell").log("revive after USB change: ${if (r.isSuccess) "ok" else r.exceptionOrNull()?.message}")
+            val log = DiagnosticLogger(context, "car-shell")
+            // Some phones take a while to bring debugging back after the car changes the USB mode.
+            val r = startLocal(context, waitMs = 45_000)
+            log.log("revive after USB change: ${if (r.isSuccess) "ok" else r.exceptionOrNull()?.message}")
+            if (r.isFailure) log.log("revive through Wireless debugging: ${runCatching { autoStart(context) }.getOrDefault(false)}")
         }, "helper-revive").apply { isDaemon = true }.start()
     }
 
