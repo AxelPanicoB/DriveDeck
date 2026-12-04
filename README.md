@@ -28,6 +28,7 @@ Descarga **DriveDeck.apk** de la [última versión](../../releases/latest). Al a
 - **Llamadas de WhatsApp** y otras apps con botones para contestar o colgar. La pantalla de llamada del teléfono se queda en el celular (el carro ya la muestra por Bluetooth).
 - **Rutas al carro**: si Uber, DiDi, InDrive o WhatsApp abren una ruta en Maps o Waze, se pasa sola a la pantalla del carro.
 - **Al volver a subirte** se abre la app que tenías y sigue la música, si iba sonando.
+- **También trae Android Auto**: si lo prefieres, puedes seguir usando Android Auto en la pantalla del carro, como en AA Bridge (necesita activar el modo de desarrollador de Android Auto).
 - **Pantalla más oscura de noche** y **avisos** si el celular se calienta o se queda sin batería.
 
 ## Qué necesitas
