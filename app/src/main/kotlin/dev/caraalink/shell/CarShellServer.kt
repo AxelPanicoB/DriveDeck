@@ -399,7 +399,7 @@ object CarShellServer {
         Thread({
             while (true) {
                 Thread.sleep(WATCH_MS)
-                val panes = appsDisplay != null || splitDisplay != null
+                val panes = appsDisplay != null || splitDisplay != null || display != null
                 if ((shown != null || panes) && checkQueued.compareAndSet(false, true)) {
                     apps.execute {
                         try {
@@ -418,6 +418,13 @@ object CarShellServer {
      * send that screen back to the phone.
      */
     private fun callToPhone() {
+        // The assistant (Google, Gemini) belongs on the phone too: on the car screen it covered everything.
+        display?.display?.displayId?.let { car ->
+            tasks(car).filter { t -> t.packages.any { it in ASSISTANTS } }.forEach { t ->
+                val moved = run(listOf("am", "display", "move-stack", t.id, "0"))
+                log("assistant sent back to the phone: ${moved.ifEmpty { "ok" }}")
+            }
+        }
         val panes = listOfNotNull(appsDisplay?.display?.displayId, splitDisplay?.display?.displayId)
         for (id in panes) {
             tasks(id).filter { t -> t.activities.any { IN_CALL.containsMatchIn(it) } }.forEach { t ->
@@ -536,6 +543,7 @@ object CarShellServer {
         val first = followUntil < System.currentTimeMillis()
         followUntil = System.currentTimeMillis() + FOLLOW_MS
         log("assistant asked from the car: watching the phone for an app")
+        startWatch()
         if (!first) return
         Thread({
             var last = start
@@ -785,6 +793,9 @@ object CarShellServer {
     /** Let phone-only portrait apps take the car's shape (Android 14+; unknown ones are simply refused). */
     private val ORIENTATION_OVERRIDES = listOf("OVERRIDE_ANY_ORIENTATION_TO_USER", "OVERRIDE_ANY_ORIENTATION", "FORCE_RESIZE_APP")
     private const val FOLLOW_MS = 25_000L
+    private val ASSISTANTS = setOf(
+        "com.google.android.googlequicksearchbox", "com.google.android.apps.bard", "com.google.android.apps.googleassistant",
+    )
     /** Not apps to move to the car: the assistant itself, phone home screens, the system, us. */
     private val FOLLOW_SKIP = setOf(
         dev.caraalink.BuildConfig.APPLICATION_ID, "com.google.android.googlequicksearchbox", "com.google.android.apps.bard",

@@ -384,8 +384,10 @@ class CarHome(
             Intent(Intent.ACTION_VOICE_COMMAND),
             Intent("android.speech.action.WEB_SEARCH"),
         )
+        // On the phone's own screen: started from here it took over the whole car screen, with no way out.
+        val onPhone = android.app.ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle()
         val opened = tries.any { intent ->
-            runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false)
+            runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), onPhone); true }.getOrDefault(false)
         }
         if (!opened) logger.log("assistant: the phone has none to open")
     }
