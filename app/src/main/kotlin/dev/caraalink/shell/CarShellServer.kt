@@ -368,6 +368,7 @@ object CarShellServer {
         val id = splitDisplay?.display?.displayId ?: return log("split: no second display for $component")
         splitFocused = true
         apps.execute { open(id, component, null) { false } }
+        startWatch()
     }
 
     /** The app window that should be on the car screen right now, and where. */
@@ -386,13 +387,32 @@ object CarShellServer {
         Thread({
             while (true) {
                 Thread.sleep(WATCH_MS)
-                if (shown != null && checkQueued.compareAndSet(false, true)) {
+                val panes = appsDisplay != null || splitDisplay != null
+                if ((shown != null || panes) && checkQueued.compareAndSet(false, true)) {
                     apps.execute {
-                        try { check() } finally { checkQueued.set(false) }
+                        try {
+                            if (panes) callToPhone()
+                            check()
+                        } finally { checkQueued.set(false) }
                     }
                 }
             }
         }, "car-apps-watch").apply { isDaemon = true }.start()
+    }
+
+    /**
+     * A call's in-call screen opens wherever the phone app last was, so with the phone app on the car it showed
+     * up there (dark, over the app the driver had open). The car already shows the call over Bluetooth:
+     * send that screen back to the phone.
+     */
+    private fun callToPhone() {
+        val panes = listOfNotNull(appsDisplay?.display?.displayId, splitDisplay?.display?.displayId)
+        for (id in panes) {
+            tasks(id).filter { t -> t.activities.any { IN_CALL.containsMatchIn(it) } }.forEach { t ->
+                val moved = run(listOf("am", "display", "move-stack", t.id, "0"))
+                log("call screen sent to the phone: ${moved.ifEmpty { "ok" }}")
+            }
+        }
     }
 
     private fun check() {
@@ -569,11 +589,12 @@ object CarShellServer {
     }
 
     private class AppTask(val id: String, val freeform: Boolean, val visible: Boolean, val packages: MutableSet<String> = mutableSetOf()) {
+        /** "pkg/.Activity" names */
+        val activities = mutableSetOf<String>()
         /** "l,t,r,b" */
         var bounds: String? = null
     }
 
-    /** The top-level tasks on [displayId], from `dumpsys activity activities`. */
     /** The app tasks on [displayId], or on every display when it's null. */
     private fun tasks(displayId: Int?): List<AppTask> {
         val found = mutableListOf<AppTask>()
@@ -595,6 +616,7 @@ object CarShellServer {
                     BOUNDS.find(line)?.let { m -> task.bounds = m.groupValues.drop(1).joinToString(",") }
                 }
                 ACTIVITY.findAll(line).forEach { task.packages += it.groupValues[1] }
+                COMPONENT.findAll(line).forEach { task.activities += it.groupValues[1] }
             }
         }
         return found
@@ -727,6 +749,9 @@ object CarShellServer {
     private val TASK_ID = Regex("""Task\{\S+ #(\d+) """)
     private val AFFINITY = Regex("""A=\d+:([\w.]+)""")
     private val ACTIVITY = Regex(""" u\d+ ([\w.]+)/""")
+    private val COMPONENT = Regex(""" u\d+ ([\w.]+/[\w.$]+)""")
+    /** In-call screens: Google's and AOSP's phone apps, Samsung's, and other dialers that name it the same way. */
+    private val IN_CALL = Regex("""(?i)incallui|InCallActivity""")
     private val BOUNDS = Regex("""Rect\((-?\d+), (-?\d+) - (-?\d+), (-?\d+)\)""")
     // Hidden VIRTUAL_DISPLAY_FLAG_* values, stable since Android 10-13.
     private const val FLAG_SUPPORTS_TOUCH = 1 shl 6
