@@ -74,8 +74,11 @@ object CarShell {
         // Also stops AA Bridge's helper: it outlives that app's uninstall and keeps our port until the phone restarts.
         return "${wait}kill \$(cat $PID_FILE $LEGACY_PID_FILE 2>/dev/null) 2>/dev/null; rm -f $LEGACY_PID_FILE; " +
             "AAB_TOKEN=$token CLASSPATH=$apk nohup setsid app_process /system/bin --nice-name=drivedeck_car $SERVER_CLASS " +
-            ">/dev/null 2>&1 &"
+            ">$LOG_FILE 2>&1 &"
     }
+
+    /** What the helper printed when it last started: why it stopped, when it didn't come up. */
+    const val LOG_FILE = "/data/local/tmp/drivedeck_car.log"
 
     fun token(context: Context): String {
         val prefs = context.getSharedPreferences("car_shell", Context.MODE_PRIVATE)
@@ -90,6 +93,9 @@ object CarShell {
 
     private fun setPaired(context: Context) =
         context.getSharedPreferences("car_shell", Context.MODE_PRIVATE).edit().putBoolean("paired", true).apply()
+
+    private fun setUnpaired(context: Context) =
+        context.getSharedPreferences("car_shell", Context.MODE_PRIVATE).edit().putBoolean("paired", false).apply()
 
     // --- helper status ---
 
@@ -197,7 +203,19 @@ object CarShell {
         val port = discoverPort(context, AdbMdns.SERVICE_TYPE_TLS_CONNECT, 6_000)
         check(port > 0) { "wireless debugging is off" }
         Adb(context).use { adb ->
-            check(adb.connect("127.0.0.1", port)) { "connect refused" }
+            // Android forgot our pairing (it does, on Android 11 above all): ask for the 6 digits again.
+            val connected = try {
+                adb.connect("127.0.0.1", port)
+            } catch (e: io.github.muntashirakon.adb.AdbPairingRequiredException) {
+                false
+            } catch (e: io.github.muntashirakon.adb.AdbAuthenticationFailedException) {
+                false
+            }
+            if (!connected) {
+                setUnpaired(context)
+                log.log("connect refused: pairing forgotten, asking for the code again")
+                error("pair again")
+            }
             val apk = context.applicationInfo.sourceDir
             // Shell v2: with the old "shell:" service adbd takes the helper down with the link. Wait for its echo too.
             adb.openStream("shell,v2,raw:" + startCommand(apk, token(context)) + " echo AAB_LAUNCHED").use { stream ->
@@ -214,16 +232,51 @@ object CarShell {
                 }
                 Thread.sleep(500)
             }
-        }
-        repeat(20) {
-            if (Client.open(context) != null) {
-                log.log("car helper running")
-                return@runCatching
+            repeat(20) {
+                val client = Client.open(context)
+                if (client != null) {
+                    client.close()
+                    log.log("car helper running")
+                    runCatching { readShell(adb, "tail -c 1500 $LOG_FILE") }.getOrNull()?.trim()
+                        ?.takeIf { it.isNotEmpty() }?.let { log.log("helper said: $it") }
+                    allowRestart(context, adb, log)
+                    return@runCatching
+                }
+                Thread.sleep(250)
             }
-            Thread.sleep(250)
+            // It stopped right away: what it said is the reason, for the screen and the logs we get sent.
+            val why = runCatching { readShell(adb, "tail -c 2000 $LOG_FILE") }.getOrDefault("").trim()
+            log.log("helper did not start: ${why.ifEmpty { "(it said nothing)" }}")
+            error("helper did not start" + if (why.isEmpty()) "" else ": " + why.lines().firstOrNull { "Exception" in it || "Error" in it }.orEmpty().take(200))
         }
-        error("helper did not start")
     }
+
+    /**
+     * The permission to turn Wireless debugging on, so DriveDeck can start the helper again by itself
+     * (after a restart, or on Android 11 when plugging into the car takes it down). The helper grants it
+     * too, but on some phones (Black Shark, Android 11) that didn't take: grant it here and log why not.
+     */
+    private fun allowRestart(context: Context, adb: AbsAdbConnectionManager, log: DiagnosticLogger) {
+        val perm = android.Manifest.permission.WRITE_SECURE_SETTINGS
+        if (context.checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        val said = runCatching { readShell(adb, "pm grant ${context.packageName} $perm 2>&1") }.getOrElse { it.toString() }.trim()
+        val ok = context.checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        log.log("restart permission: ${if (ok) "granted" else "refused"} ${said.take(300)}".trim())
+    }
+
+    private fun readShell(adb: AbsAdbConnectionManager, command: String): String =
+        adb.openStream("shell,v2,raw:$command").use { stream ->
+            val input = stream.openInputStream()
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(1024)
+            val deadline = System.currentTimeMillis() + 3_000
+            while (System.currentTimeMillis() < deadline) {
+                val n = runCatching { input.read(buf) }.getOrDefault(-1)
+                if (n < 0) break
+                out.write(buf, 0, n)
+            }
+            out.toString("UTF-8")
+        }
 
     // --- connection to the helper ---
 

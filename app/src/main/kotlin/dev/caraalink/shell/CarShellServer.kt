@@ -67,6 +67,14 @@ object CarShellServer {
 
     @JvmStatic
     fun main(args: Array<String>) {
+        // A crash goes to Android's log, which DriveDeck can't read: print it to our own file too (CarShell.LOG_FILE).
+        val androids = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            System.err.println("helper crashed (Android ${android.os.Build.VERSION.RELEASE}, ${android.os.Build.MODEL}):")
+            e.printStackTrace()
+            System.err.flush()
+            androids?.uncaughtException(t, e)
+        }
         token = System.getenv("AAB_TOKEN") ?: return
         val apk = System.getenv("CLASSPATH") ?: ""
         Looper.prepareMainLooper()
@@ -80,19 +88,23 @@ object CarShellServer {
         }
         runCatching { File(CarShell.PID_FILE).writeText(android.os.Process.myPid().toString()) }
         // Lets DriveDeck float the Home/Back pill over phone apps on the car display.
-        runCatching {
-            ProcessBuilder("appops", "set", dev.caraalink.BuildConfig.APPLICATION_ID, "SYSTEM_ALERT_WINDOW", "allow").start().waitFor()
-        }
+        say("appops", "set", dev.caraalink.BuildConfig.APPLICATION_ID, "SYSTEM_ALERT_WINDOW", "allow")
         // Lets DriveDeck turn Wireless debugging on by itself after a phone restart, to start us again.
-        runCatching {
-            ProcessBuilder("pm", "grant", dev.caraalink.BuildConfig.APPLICATION_ID, "android.permission.WRITE_SECURE_SETTINGS").start().waitFor()
-        }
+        say("pm", "grant", dev.caraalink.BuildConfig.APPLICATION_ID, "android.permission.WRITE_SECURE_SETTINGS")
         // Floating windows we turned off for a car that left while we weren't running: give them back.
         apps.execute { restorePip() }
         apps.execute { allowAutostart() }
         Thread({ acceptLoop(server, apk) }, "car-shell-accept").start()
         Looper.loop()
     }
+
+    /** Runs [cmd]; if it fails, what it said goes to our log file (CarShell.LOG_FILE), for the logs drivers send. */
+    private fun say(vararg cmd: String) = runCatching {
+        val p = ProcessBuilder(*cmd).redirectErrorStream(true).start()
+        val said = p.inputStream.bufferedReader().readText().trim()
+        val code = p.waitFor()
+        if (code != 0 || said.isNotEmpty()) System.err.println("${cmd.take(2).joinToString(" ")}: exit $code ${said.take(500)}")
+    }.onFailure { System.err.println("${cmd.first()}: $it") }
 
     private fun acceptLoop(server: ServerSocket, apk: String) {
         while (true) {
