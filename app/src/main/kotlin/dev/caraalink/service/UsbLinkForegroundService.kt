@@ -233,6 +233,23 @@ class UsbLinkForegroundService : Service() {
         p.start(accessory)
     }
 
+    /**
+     * The phone restarted and the car apps helper isn't up (it needs Wireless debugging, which wants Wi-Fi):
+     * try to start it here anyway, the phone's hotspot may be enough. If it comes up, start the session again
+     * so the car gets the apps screen.
+     */
+    private fun helperAtCar(accessory: UsbAccessory) {
+        val app = applicationContext
+        if (!AppSettings.carApps(app) || !dev.caraalink.shell.CarShell.isPaired(app)) return
+        Thread({
+            if (dev.caraalink.shell.CarShell.isRunning(app)) return@Thread
+            Log.i(TAG, "helper not running at the car: trying to start it")
+            if (dev.caraalink.shell.CarShell.autoStart(app) && dev.caraalink.shell.CarShell.isRunning(app)) {
+                handler.post { if (!stopping && pendingAccessory != null) beginSession(accessory) }
+            }
+        }, "helper-at-car").apply { isDaemon = true }.start()
+    }
+
     private fun beginSession(accessory: UsbAccessory, fresh: Boolean = false) {
         // Stop a wireless session while link is still WIRELESS, so its ERROR can't stop the service.
         // It keeps Android Auto running, and the cable session attaches to it (openAndroidAuto).
@@ -242,6 +259,7 @@ class UsbLinkForegroundService : Service() {
         }
         ConnectionStateHolder.update { it.copy(link = CarLink.CABLE, wireless = WirelessPhase.IDLE, suggestion = null) }
         Log.i(TAG, "beginSession: ${accessory.manufacturer}/${accessory.model}")
+        if (fresh) helperAtCar(accessory)
         sniffer?.stop()
         adbProbe?.stop()
         session?.stop()
