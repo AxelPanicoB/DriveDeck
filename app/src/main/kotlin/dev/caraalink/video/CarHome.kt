@@ -378,11 +378,11 @@ class CarHome(
     private fun openAssistant() {
         logger.log("rail: assistant")
         onAssistant()
-        val tries = listOf(
-            // The phone's chosen assistant (Gemini) first; the old voice search only if there's none.
-            Intent(Intent.ACTION_ASSIST),
+        // Gemini's own app when it's there: the general "assist" request opened Google's search (Circle to Search).
+        val tries = listOfNotNull(
+            context.packageManager.getLaunchIntentForPackage(GEMINI),
             Intent(Intent.ACTION_VOICE_COMMAND),
-            Intent("android.speech.action.WEB_SEARCH"),
+            Intent(Intent.ACTION_ASSIST),
         )
         // On the phone's own screen: started from here it took over the whole car screen, with no way out.
         val onPhone = android.app.ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle()
@@ -936,6 +936,7 @@ class CarHome(
         const val PER_ROW = 8
         const val KEY_DEL = "\u0000del"
         const val NOTICE_MS = 10_000L
+        const val GEMINI = "com.google.android.apps.bard"
         const val NOTICE_WIDTH = 560
         val CARD = Color.parseColor("#F21B2230")
         val TEXT = Color.parseColor("#F1F5F9")

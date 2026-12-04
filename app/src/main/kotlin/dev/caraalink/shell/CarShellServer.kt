@@ -698,15 +698,22 @@ object CarShellServer {
         val surface = appsSurface() ?: return log("apps area: DriveDeck gave no surface")
         val vd = appsDisplay
         if (vd == null) {
-            appsDisplay = createDisplay(APPS_DISPLAY_NAME, w, h, carDpi, surface)
+            appsDisplay = createDisplay(APPS_DISPLAY_NAME, w, h, appsDpi(h), surface)
             log("apps display ${appsDisplay?.display?.displayId} ${w}x$h at $x,$y")
             appsDisplay?.display?.displayId?.let { keyboardHere(it) }
         } else {
-            if (vd.display.mode.physicalWidth != w || vd.display.mode.physicalHeight != h) vd.resize(w, h, carDpi)
+            if (vd.display.mode.physicalWidth != w || vd.display.mode.physicalHeight != h) vd.resize(w, h, appsDpi(h))
             vd.surface = surface
         }
         appsArea = if (appsDisplay != null) android.graphics.Rect(x, y, x + w, y + h) else null
     }
+
+    /**
+     * The apps displays' density: a touch under the car screen's, so they count as a large screen (600 dp tall).
+     * Android 16+ then lets phone-only portrait apps (Facebook, TikTok...) fill the space instead of a strip in
+     * the middle; the compat overrides alone didn't move them.
+     */
+    private fun appsDpi(height: Int) = minOf(carDpi, height * 160 / LARGE_SCREEN_DP).coerceAtLeast(120)
 
     /** Puts the split pane's display at ([x], [y]) [w]x[h]; [w] 0 closes the split and the apps in it (they keep running). */
     private fun setSplitArea(x: Int, y: Int, w: Int, h: Int) {
@@ -723,11 +730,11 @@ object CarShellServer {
         val surface = appsSurface("split") ?: return log("split area: DriveDeck gave no surface")
         val vd = splitDisplay
         if (vd == null) {
-            splitDisplay = createDisplay(SPLIT_DISPLAY_NAME, w, h, carDpi, surface)
+            splitDisplay = createDisplay(SPLIT_DISPLAY_NAME, w, h, appsDpi(h), surface)
             log("split display ${splitDisplay?.display?.displayId} ${w}x$h at $x,$y")
             splitDisplay?.display?.displayId?.let { keyboardHere(it) }
         } else {
-            if (vd.display.mode.physicalWidth != w || vd.display.mode.physicalHeight != h) vd.resize(w, h, carDpi)
+            if (vd.display.mode.physicalWidth != w || vd.display.mode.physicalHeight != h) vd.resize(w, h, appsDpi(h))
             vd.surface = surface
         }
         splitArea = if (splitDisplay != null) android.graphics.Rect(x, y, x + w, y + h) else null
@@ -792,6 +799,7 @@ object CarShellServer {
     private const val SPLIT_DISPLAY_NAME = "DriveDeck apps 2"
     /** Let phone-only portrait apps take the car's shape (Android 14+; unknown ones are simply refused). */
     private val ORIENTATION_OVERRIDES = listOf("OVERRIDE_ANY_ORIENTATION_TO_USER", "OVERRIDE_ANY_ORIENTATION", "FORCE_RESIZE_APP")
+    private const val LARGE_SCREEN_DP = 600
     private const val FOLLOW_MS = 25_000L
     private val ASSISTANTS = setOf(
         "com.google.android.googlequicksearchbox", "com.google.android.apps.bard", "com.google.android.apps.googleassistant",
