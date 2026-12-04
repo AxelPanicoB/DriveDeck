@@ -72,7 +72,8 @@ object CarShell {
     fun startCommand(apk: String, token: String, delaySeconds: Int = 0): String {
         val wait = if (delaySeconds > 0) "sleep $delaySeconds; " else ""
         // Also stops AA Bridge's helper: it outlives that app's uninstall and keeps our port until the phone restarts.
-        return "${wait}kill \$(cat $PID_FILE $LEGACY_PID_FILE 2>/dev/null) 2>/dev/null; rm -f $LEGACY_PID_FILE; " +
+        // The old log goes first: if it couldn't be written over, the shell wouldn't start the helper at all.
+        return "${wait}kill \$(cat $PID_FILE $LEGACY_PID_FILE 2>/dev/null) 2>/dev/null; rm -f $LEGACY_PID_FILE $LOG_FILE; " +
             "AAB_TOKEN=$token CLASSPATH=$apk nohup setsid app_process /system/bin --nice-name=drivedeck_car $SERVER_CLASS " +
             ">$LOG_FILE 2>&1 &"
     }
@@ -343,7 +344,8 @@ object CarShell {
         // It stopped right away: what it said is the reason, for the screen and the logs we get sent.
         val why = runCatching { readShell(adb, "tail -c 2000 $LOG_FILE") }.getOrDefault("").trim()
         log.log("helper did not start: ${why.ifEmpty { "(it said nothing)" }}")
-        error("helper did not start" + if (why.isEmpty()) "" else ": " + why.lines().firstOrNull { "Exception" in it || "Error" in it }.orEmpty().take(200))
+        val reason = why.lines().firstOrNull { "Exception" in it || "Error" in it } ?: why.lines().lastOrNull { it.isNotBlank() }
+        error("helper did not start" + if (reason.isNullOrBlank()) "" else ": " + reason.trim().take(200))
     }
 
     /**

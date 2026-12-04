@@ -87,10 +87,13 @@ object CarShellServer {
             return
         }
         runCatching { File(CarShell.PID_FILE).writeText(android.os.Process.myPid().toString()) }
-        // Lets DriveDeck float the Home/Back pill over phone apps on the car display.
-        say("appops", "set", dev.caraalink.BuildConfig.APPLICATION_ID, "SYSTEM_ALERT_WINDOW", "allow")
-        // Lets DriveDeck turn Wireless debugging on by itself after a phone restart, to start us again.
-        say("pm", "grant", dev.caraalink.BuildConfig.APPLICATION_ID, "android.permission.WRITE_SECURE_SETTINGS")
+        // In the background: on slow phones these take seconds, and DriveDeck gives up waiting for our answer.
+        Thread({
+            // Lets DriveDeck float the Home/Back pill over phone apps on the car display.
+            say("appops", "set", dev.caraalink.BuildConfig.APPLICATION_ID, "SYSTEM_ALERT_WINDOW", "allow")
+            // Lets DriveDeck turn Wireless debugging on by itself after a phone restart, to start us again.
+            say("pm", "grant", dev.caraalink.BuildConfig.APPLICATION_ID, "android.permission.WRITE_SECURE_SETTINGS")
+        }, "car-shell-grants").start()
         // Floating windows we turned off for a car that left while we weren't running: give them back.
         apps.execute { restorePip() }
         apps.execute { allowAutostart() }

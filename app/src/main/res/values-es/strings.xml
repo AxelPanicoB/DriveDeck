@@ -215,6 +215,7 @@
     <string name="car_apps_channel">Apps en el carro</string>
     <string name="car_apps_pair_title">Código de vinculación para DriveDeck</string>
     <string name="car_apps_pair_text">En Depuración inalámbrica toca Vincular dispositivo con código y escribe aquí los 6 dígitos.</string>
+    <string name="car_apps_pair_now">Escribe aquí el código de 6 dígitos que ves en pantalla: toca Escribir código.</string>
     <string name="car_apps_pair_action">Escribir código</string>
     <string name="car_apps_pair_hint">Código de 6 dígitos</string>
     <string name="car_apps_pairing">Vinculando…</string>
@@ -237,7 +238,7 @@
     <string name="dd_setup_dev_body">Toca el botón y busca Número de compilación (en Xiaomi: Versión del SO; en Samsung: Información de software → Número de compilación). Tócalo 7 veces seguidas hasta que diga que ya eres desarrollador.</string>
     <string name="dd_setup_dev_button">Abrir Acerca del teléfono</string>
     <string name="dd_setup_pair_title">Vincula DriveDeck con la depuración inalámbrica</string>
-    <string name="dd_setup_pair_body">1. Toca Vincular: se abren las Opciones de desarrollador.\n2. Activa Depuración inalámbrica y entra en ella.\n3. Toca Vincular dispositivo con código de vinculación.\n4. Sin cerrar esa ventana, baja la barra de notificaciones y escribe el código de 6 dígitos en la notificación de DriveDeck.</string>
+    <string name="dd_setup_pair_body">1. Toca Vincular: se abren las Opciones de desarrollador.\n2. Activa Depuración inalámbrica y entra en ella.\n3. Toca Vincular dispositivo con código de vinculación.\n4. Te llegará una notificación de DriveDeck en la barra de notificaciones. Sin cerrar la ventana del código, toca Escribir código en esa notificación y pon los 6 dígitos.</string>
     <string name="dd_setup_pair_button">Vincular</string>
     <string name="dd_setup_start_title">Enciende el ayudante</string>
     <string name="dd_setup_start_body">El ayudante pone tus apps en la pantalla del carro. Después de reiniciar el celular se enciende solo cuando hay Wi-Fi.</string>

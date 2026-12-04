@@ -24,14 +24,46 @@ object CarShellPairing {
     private const val KEY_CODE = "code"
     const val ACTION_CODE = "dev.caraalink.CAR_APPS_PAIR_CODE"
 
-    /** Posts the code notification and opens Developer options for the driver. */
+    private const val WATCH_MS = 10 * 60 * 1000L
+    private val watching = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Posts the code notification quietly and opens Developer options for the driver. When the
+     * "Pair device with pairing code" window opens, posts it again so it pops up right then.
+     */
     fun begin(context: Context) {
-        notify(context, context.getString(R.string.car_apps_pair_text), withReply = true)
+        val app = context.applicationContext
+        notify(app, app.getString(R.string.car_apps_pair_text), withReply = true, alert = false)
+        watchForCodeWindow(app)
         val dev = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(dev) }
     }
 
-    fun notify(context: Context, text: String, withReply: Boolean = false) {
+    /** The pairing service is only announced while that window is open, with the code on screen. */
+    private fun watchForCodeWindow(app: Context) {
+        if (!watching.compareAndSet(false, true)) return
+        val found = java.util.concurrent.CountDownLatch(1)
+        val mdns = io.github.muntashirakon.adb.android.AdbMdns(app, io.github.muntashirakon.adb.android.AdbMdns.SERVICE_TYPE_TLS_PAIRING) { _, port ->
+            if (port > 0) found.countDown()
+        }
+        Thread({
+            try {
+                mdns.start()
+                if (found.await(WATCH_MS, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                    // Cancel first: an update to the same notification wouldn't pop up again.
+                    app.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+                    notify(app, app.getString(R.string.car_apps_pair_now), withReply = true, alert = true)
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("CarShellPairing", "watching for the code window: $e")
+            } finally {
+                runCatching { mdns.stop() }
+                watching.set(false)
+            }
+        }, "pair-watch").apply { isDaemon = true }.start()
+    }
+
+    fun notify(context: Context, text: String, withReply: Boolean = false, alert: Boolean = true) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.car_apps_channel), NotificationManager.IMPORTANCE_HIGH))
         val builder = NotificationCompat.Builder(context, CHANNEL)
@@ -41,6 +73,8 @@ object CarShellPairing {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setOnlyAlertOnce(true)
+            .setSilent(!alert)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
         if (withReply) {
             val input = androidx.core.app.RemoteInput.Builder(KEY_CODE)
                 .setLabel(context.getString(R.string.car_apps_pair_hint))

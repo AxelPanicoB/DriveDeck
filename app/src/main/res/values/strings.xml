@@ -235,6 +235,7 @@
     <string name="car_apps_channel">Car apps</string>
     <string name="car_apps_pair_title">Pairing code for DriveDeck</string>
     <string name="car_apps_pair_text">In Wireless debugging tap Pair device with pairing code, then type the 6 digits here.</string>
+    <string name="car_apps_pair_now">Type the 6-digit code you see on screen here: tap Type code.</string>
     <string name="car_apps_pair_action">Type code</string>
     <string name="car_apps_pair_hint">6-digit code</string>
     <string name="car_apps_pairing">Pairing…</string>
@@ -257,7 +258,7 @@
     <string name="dd_setup_dev_body">Tap the button and find Build number (Xiaomi: OS version; Samsung: Software information → Build number). Tap it 7 times until it says you are a developer.</string>
     <string name="dd_setup_dev_button">Open About phone</string>
     <string name="dd_setup_pair_title">Pair DriveDeck with Wireless debugging</string>
-    <string name="dd_setup_pair_body">1. Tap Pair: Developer options open.\n2. Turn on Wireless debugging and open it.\n3. Tap Pair device with pairing code.\n4. Keep that window open, pull down the notifications and type the 6-digit code into the DriveDeck notification.</string>
+    <string name="dd_setup_pair_body">1. Tap Pair: Developer options open.\n2. Turn on Wireless debugging and open it.\n3. Tap Pair device with pairing code.\n4. A DriveDeck notification will arrive in the notification bar. Keep the code window open, tap Type code in that notification and enter the 6 digits.</string>
     <string name="dd_setup_pair_button">Pair</string>
     <string name="dd_setup_start_title">Turn on the helper</string>
     <string name="dd_setup_start_body">The helper puts your apps on the car screen. After a phone restart it turns on by itself once there is Wi-Fi.</string>
