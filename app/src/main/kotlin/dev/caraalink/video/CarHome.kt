@@ -165,7 +165,36 @@ class CarHome(
         }
         splitButton.setImageResource(if (splitOn) R.drawable.ic_split_close else R.drawable.ic_split)
         splitButton.visibility = if (appMode) View.VISIBLE else View.GONE
+        follow(appsCorners, apps)
+        follow(splitCorners, split)
     }
+
+    /** Puts [mask] exactly over [pane]. */
+    private fun follow(mask: View, pane: View) {
+        val lp = pane.layoutParams as FrameLayout.LayoutParams
+        mask.layoutParams = (mask.layoutParams as FrameLayout.LayoutParams).apply { leftMargin = lp.leftMargin; width = lp.width }
+        mask.visibility = pane.visibility
+    }
+
+    /**
+     * Rounds the corners of the app panes (Maps and the rest), friendlier than hard edges: an app shows on a
+     * surface that can't be clipped, so this paints the background over its four corners instead.
+     */
+    private inner class Corners : View(ui) {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = BG }
+        private val path = android.graphics.Path()
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            path.reset()
+            path.fillType = android.graphics.Path.FillType.EVEN_ODD
+            path.addRect(0f, 0f, w.toFloat(), h.toFloat(), android.graphics.Path.Direction.CW)
+            val r = dp(CORNER).toFloat()
+            path.addRoundRect(0f, 0f, w.toFloat(), h.toFloat(), r, r, android.graphics.Path.Direction.CW)
+        }
+        override fun onDraw(canvas: android.graphics.Canvas) = canvas.drawPath(path, paint)
+    }
+
+    private lateinit var appsCorners: View
+    private lateinit var splitCorners: View
 
     @SuppressLint("MissingPermission")
     private fun setMode(app: Boolean) {
@@ -232,6 +261,10 @@ class CarHome(
             }
         })
         root.addView(split, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
+        appsCorners = Corners()
+        root.addView(appsCorners, FrameLayout.LayoutParams(width - railWidth - columnWidth, ViewGroup.LayoutParams.MATCH_PARENT).apply { leftMargin = railWidth })
+        splitCorners = Corners().apply { visibility = View.GONE }
+        root.addView(splitCorners, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
         divider = divider()
         root.addView(divider, FrameLayout.LayoutParams(dp(DIVIDER), ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(rail(), FrameLayout.LayoutParams(railWidth, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START))
@@ -711,6 +744,7 @@ class CarHome(
         const val RAIL = 84
         const val COLUMN = 400
         const val DIVIDER = 24
+        const val CORNER = 20
         const val MIN_RATIO = 0.3f
         const val SHORTCUTS = 6
         const val TICK_MS = 2_000L
