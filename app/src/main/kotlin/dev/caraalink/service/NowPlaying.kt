@@ -12,12 +12,53 @@ import android.service.notification.NotificationListenerService
 import android.view.KeyEvent
 
 /**
- * Exists only so the driver can grant DriveDeck "notification access":
- * Android lets an app read and control other apps' media sessions (song
- * title, play/pause) only while it holds that access. No notification is
- * ever read or kept.
+ * Notification access: Android lets an app read and control other apps' media
+ * sessions (song title, play/pause) only while it holds it. It also passes new
+ * notices to the car screen while one is showing and the driver said yes to
+ * them ([CarNotices]); nothing is kept or sent anywhere.
  */
-class NowPlayingListener : NotificationListenerService()
+class NowPlayingListener : NotificationListenerService() {
+    override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification, rankingMap: RankingMap?) {
+        val listener = CarNotices.listener ?: return
+        runCatching { CarNotices.from(this, sbn, rankingMap) }.getOrNull()?.let(listener)
+    }
+}
+
+/** New notifications for the car screen, while it shows (it sets [listener]). */
+object CarNotices {
+    data class Notice(val key: String, val packageName: String, val app: String, val title: String, val text: String)
+
+    @Volatile var listener: ((Notice) -> Unit)? = null
+    private val lastText = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Kinds that aren't news for the driver: calls (the car shows those), music, maps, downloads... */
+    private val SKIP_CATEGORIES = setOf(
+        android.app.Notification.CATEGORY_CALL, android.app.Notification.CATEGORY_TRANSPORT,
+        android.app.Notification.CATEGORY_NAVIGATION, android.app.Notification.CATEGORY_PROGRESS,
+        android.app.Notification.CATEGORY_SERVICE, android.app.Notification.CATEGORY_SYSTEM,
+        android.app.Notification.CATEGORY_STATUS, android.app.Notification.CATEGORY_ALARM,
+    )
+
+    fun from(context: Context, sbn: android.service.notification.StatusBarNotification, ranking: NotificationListenerService.RankingMap?): Notice? {
+        val n = sbn.notification
+        if (sbn.packageName == context.packageName || sbn.isOngoing) return null
+        if (n.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0) return null
+        if (n.category in SKIP_CATEGORIES) return null
+        if (n.extras.getString(android.app.Notification.EXTRA_TEMPLATE)?.contains("MediaStyle") == true) return null
+        val r = NotificationListenerService.Ranking()
+        if (ranking?.getRanking(sbn.key, r) == true && r.importance < android.app.NotificationManager.IMPORTANCE_DEFAULT) return null
+        val title = n.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        val text = (n.extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT) ?: n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT))
+            ?.toString()?.trim().orEmpty()
+        if (title.isEmpty() && text.isEmpty()) return null
+        // The same notice again (apps re-post to update a time or a count): once is enough.
+        val seen = "$title|$text"
+        if (lastText.put(sbn.key, seen) == seen) return null
+        val pm = context.packageManager
+        val app = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(sbn.packageName, 0)).toString() }.getOrDefault(sbn.packageName)
+        return Notice(sbn.key, sbn.packageName, app, title, text)
+    }
+}
 
 /** The song playing on the phone, and its buttons, for the car dashboard. */
 object NowPlaying {

@@ -41,6 +41,10 @@ class CarDisplay(
     @Volatile var appsArea: ((Rect?) -> Unit)? = null
     /** Car apps mode: whether touches on the apps area go to the apps (not while our drawer covers it). */
     @Volatile var appsTouch: ((Boolean) -> Unit)? = null
+    /** Car apps mode: a spot over the apps area whose touches stay with our screen (a notice), null for none. */
+    @Volatile var touchHole: ((Rect?) -> Unit)? = null
+    /** Car apps mode: the assistant was asked from the car, so the app it opens goes to the car. */
+    @Volatile var followPhone: (() -> Unit)? = null
     /** Split screen: opens a phone app in the second pane, and tells the helper where that pane is (null: closed). */
     @Volatile var splitLauncher: ((CarApp) -> Unit)? = null
     @Volatile var splitArea: ((Rect?) -> Unit)? = null
@@ -227,6 +231,8 @@ class CarDisplay(
                 onAppsTouch = { appsTouch?.invoke(it) },
                 onOpenSplit = { openSplit(it) },
                 onSplitArea = { onSplitArea(it) },
+                onTouchHole = { touchHole?.invoke(it) },
+                onAssistant = { followPhone?.invoke() },
             ).also { home = it }
         }
 

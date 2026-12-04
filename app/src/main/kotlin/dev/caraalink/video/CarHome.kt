@@ -57,6 +57,10 @@ class CarHome(
     private val onOpenSplit: (CarApp) -> Unit = {},
     /** Split screen: where the second pane sits now, or null once it's closed. */
     private val onSplitArea: (Rect?) -> Unit = {},
+    /** Where our notice sits over the apps area (its touches are ours), or null once it's gone. */
+    private val onTouchHole: (Rect?) -> Unit = {},
+    /** The voice assistant was opened from the car: the app it opens on the phone should come to the car. */
+    private val onAssistant: () -> Unit = {},
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val logger = DiagnosticLogger(context, "car-home")
@@ -85,6 +89,8 @@ class CarHome(
     private lateinit var split: SurfaceView
     private lateinit var divider: FrameLayout
     private lateinit var splitButton: ImageView
+    private lateinit var railMusic: LinearLayout
+    private lateinit var railPlay: TextView
     private var splitOn = false
     /** The first pane's share of the room the two panes have, as the driver last left it. */
     private var ratio = CarApps.splitRatio(context)
@@ -204,6 +210,7 @@ class CarHome(
         columnView.visibility = if (app) View.GONE else View.VISIBLE
         layoutPanes()
         bottomButton.text = if (app) "⌂" else "▦"
+        dev.caraalink.service.CarNotices.listener = { n -> main.post { onNotice(n) } }
         if (!running) {
             running = true
             main.removeCallbacks(tick)
@@ -224,6 +231,165 @@ class CarHome(
         main.removeCallbacksAndMessages(null)
         runCatching { locations?.removeUpdates(gps) }
         closeDrawer()
+        dropNotice()
+        dev.caraalink.service.CarNotices.listener = null
+        tts?.shutdown()
+        tts = null
+    }
+
+    // --- notices from the phone ---
+
+    private var notice: View? = null
+    private var tts: android.speech.tts.TextToSpeech? = null
+    private val dropNoticeLater = Runnable { dropNotice() }
+
+    private fun onNotice(n: dev.caraalink.service.CarNotices.Notice) {
+        if (!running) return
+        when (AppSettings.carNotices(context)) {
+            false -> return
+            null -> showNotice(n, ask = true)
+            true -> showNotice(n, ask = false)
+        }
+    }
+
+    /** A card at the top of the apps area; [ask]: first the question whether the driver wants these at all. */
+    private fun showNotice(n: dev.caraalink.service.CarNotices.Notice, ask: Boolean) {
+        dropNotice()
+        logger.log(if (ask) "notice: asking whether to show notices" else "notice from ${n.packageName}")
+        val card = LinearLayout(ui).apply {
+            orientation = LinearLayout.VERTICAL
+            background = round(0xF2202938.toInt(), 18)
+            setPadding(dp(18), dp(14), dp(14), dp(14))
+            isClickable = true
+            elevation = dp(8).toFloat()
+        }
+        val head = LinearLayout(ui).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val icon = runCatching { context.packageManager.getApplicationIcon(n.packageName) }.getOrNull()
+        head.addView(ImageView(ui).apply { setImageDrawable(icon) }, square(36))
+        val words = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(8), 0) }
+        if (ask) {
+            words.addView(oneLine(label(ui.getString(R.string.car_notices_ask), 17f, TEXT, bold = true).apply { gravity = Gravity.START }))
+            words.addView(oneLine(label(ui.getString(R.string.car_notices_ask_hint), 14f, MUTED).apply { gravity = Gravity.START }))
+        } else {
+            words.addView(oneLine(label(listOf(n.app, n.title).filter { it.isNotEmpty() }.distinct().joinToString(" · "), 16f, TEXT, bold = true)
+                .apply { gravity = Gravity.START }))
+            words.addView(label(n.text, 15f, MUTED).apply {
+                gravity = Gravity.START
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+            })
+        }
+        head.addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(roundButton("✕", CARD, TEXT, 18f) { dropNotice() }, square(44))
+        card.addView(head)
+        val actions = LinearLayout(ui).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+        fun action(text: String, strong: Boolean = false, onClick: () -> Unit) = actions.addView(
+            label(text, 16f, if (strong) Color.BLACK else TEXT, bold = true).apply {
+                background = round(if (strong) ACCENT else CARD, 22)
+                setPadding(dp(20), 0, dp(20), 0)
+                isClickable = true
+                setOnClickListener { onClick() }
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)).apply { marginStart = dp(10) },
+        )
+        if (ask) {
+            action(ui.getString(R.string.car_notices_no)) {
+                AppSettings.setCarNotices(context, false)
+                logger.log("notices: driver said no")
+                dropNotice()
+            }
+            action(ui.getString(R.string.car_notices_yes), strong = true) {
+                AppSettings.setCarNotices(context, true)
+                logger.log("notices: driver said yes")
+                showNotice(n, ask = false)
+            }
+        } else {
+            CarApps.forPackage(context, n.packageName)?.let { app ->
+                action(ui.getString(R.string.car_notice_open)) {
+                    dropNotice()
+                    openCounted(app)
+                }
+            }
+            action("🔊 " + ui.getString(R.string.car_notice_read), strong = true) { readAloud(n) }
+        }
+        card.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+
+        // Over the apps area, at its top and centred: the map stays in sight below it.
+        val pane = apps.layoutParams as FrameLayout.LayoutParams
+        val w = minOf(dp(NOTICE_WIDTH), pane.width - dp(24))
+        val left = pane.leftMargin + (pane.width - w) / 2
+        root.addView(card, FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = left; topMargin = dp(12) })
+        nightShade.bringToFront()
+        notice = card
+        card.post {
+            if (notice === card) onTouchHole(Rect(card.left, card.top, card.right, card.bottom))
+        }
+        main.postDelayed(dropNoticeLater, if (ask) NOTICE_MS * 2 else NOTICE_MS)
+    }
+
+    private fun dropNotice() {
+        main.removeCallbacks(dropNoticeLater)
+        notice?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        if (notice != null) onTouchHole(null)
+        notice = null
+    }
+
+    /** Reads the message out loud, through the car's speakers like the rest of the phone's sound. */
+    private fun readAloud(n: dev.caraalink.service.CarNotices.Notice) {
+        main.removeCallbacks(dropNoticeLater)
+        main.postDelayed(dropNoticeLater, NOTICE_MS)
+        val say = ui.getString(R.string.car_notice_spoken, n.title.ifEmpty { n.app }, n.text)
+        logger.log("notice: reading aloud")
+        val ready = tts
+        if (ready != null) {
+            ready.speak(say, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "notice")
+            return
+        }
+        var engine: android.speech.tts.TextToSpeech? = null
+        engine = android.speech.tts.TextToSpeech(context) { status ->
+            if (status == android.speech.tts.TextToSpeech.SUCCESS) {
+                engine?.language = java.util.Locale.getDefault()
+                engine?.speak(say, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "notice")
+            } else {
+                logger.log("notice: no voice to read with ($status)")
+            }
+        }
+        tts = engine
+    }
+
+    // --- night ---
+
+    private lateinit var nightShade: View
+
+    /** Darker at night: after sunset by the weather service when it knows, else 19:00 to 7:00. */
+    private fun refreshNight() {
+        val night = AppSettings.nightDim(context) && (DashWeather.latest?.let { !it.isDay } ?: run {
+            val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            hour >= 19 || hour < 7
+        })
+        val want = if (night) View.VISIBLE else View.GONE
+        if (nightShade.visibility != want) {
+            nightShade.visibility = want
+            logger.log(if (night) "night: screen dimmed" else "night: screen back to full")
+        }
+    }
+
+    // --- voice assistant ---
+
+    /** Opens the phone's assistant (Gemini); the app it opens comes to the car. */
+    private fun openAssistant() {
+        logger.log("rail: assistant")
+        onAssistant()
+        val tries = listOf(
+            // The phone's chosen assistant (Gemini) first; the old voice search only if there's none.
+            Intent(Intent.ACTION_ASSIST),
+            Intent(Intent.ACTION_VOICE_COMMAND),
+            Intent("android.speech.action.WEB_SEARCH"),
+        )
+        val opened = tries.any { intent ->
+            runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false)
+        }
+        if (!opened) logger.log("assistant: the phone has none to open")
     }
 
     private fun build(): FrameLayout {
@@ -270,6 +436,9 @@ class CarHome(
         root.addView(rail(), FrameLayout.LayoutParams(railWidth, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START))
         columnView = column()
         root.addView(columnView, FrameLayout.LayoutParams(columnWidth, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END))
+        // Last, over everything: the night shade lets touches through to what's under it.
+        nightShade = View(ui).apply { setBackgroundColor(0x66000000); visibility = View.GONE }
+        root.addView(nightShade, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         return root
     }
 
@@ -296,6 +465,17 @@ class CarHome(
             gravity = Gravity.CENTER_HORIZONTAL
         }
         rail.addView(shortcuts, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 0, 1f).apply { topMargin = dp(6) })
+        // With an app open the music card is hidden: play/pause and next stay at hand here.
+        railMusic = LinearLayout(ui).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            visibility = View.GONE
+        }
+        railPlay = mediaButton("▶", NowPlaying.Button.PLAY_PAUSE)
+        railMusic.addView(railPlay, square(48))
+        railMusic.addView(mediaButton("⏭", NowPlaying.Button.NEXT), square(48).apply { topMargin = dp(6) })
+        rail.addView(railMusic, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+        rail.addView(iconButton(R.drawable.ic_mic) { openAssistant() }, square(56).apply { bottomMargin = dp(10) })
         splitButton = iconButton(R.drawable.ic_split) {
             if (splitOn) {
                 closeSplit()
@@ -501,6 +681,7 @@ class CarHome(
         page.isClickable = true
         onAppsTouch(false)
         root.addView(page, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        nightShade.bringToFront()
         drawer = page
     }
 
@@ -619,10 +800,13 @@ class CarHome(
     private fun refresh() {
         if (!running) return
         refreshShortcuts()
+        refreshNight()
         if (SystemClock.elapsedRealtime() - lastFix > STALE_MS) speed.text = "-- km/h"
+        val track = runCatching { NowPlaying.current(context) }.getOrNull()
+        railMusic.visibility = if (appMode && track != null) View.VISIBLE else View.GONE
+        railPlay.text = if (track?.playing == true) "❚❚" else "▶"
         if (appMode) return
 
-        val track = runCatching { NowPlaying.current(context) }.getOrNull()
         val access = NowPlaying.hasAccess(context)
         setIfChanged(musicTitle, track?.title ?: ui.getString(if (access) R.string.dash_music else R.string.car_music_no_access))
         setIfChanged(musicArtist, track?.artist ?: if (access) "" else ui.getString(R.string.car_music_no_access_hint))
@@ -752,7 +936,8 @@ class CarHome(
         val BG = Color.parseColor("#FF0B0F16")
         const val PER_ROW = 8
         const val KEY_DEL = "\u0000del"
-        const val KEY_CLEAR = "\u0000clear"
+        const val NOTICE_MS = 10_000L
+        const val NOTICE_WIDTH = 560
         val CARD = Color.parseColor("#F21B2230")
         val TEXT = Color.parseColor("#F1F5F9")
         val MUTED = Color.parseColor("#A9B4C2")

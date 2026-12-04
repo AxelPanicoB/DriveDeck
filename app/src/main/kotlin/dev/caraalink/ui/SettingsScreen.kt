@@ -215,6 +215,8 @@ private fun CarHomeGroup() {
     var theme by remember { mutableStateOf(AppSettings.dashTheme(context)) }
     var hasPhoto by remember { mutableStateOf(AppSettings.carPhoto(context).exists()) }
     var weather by remember { mutableStateOf(AppSettings.dashWeather(context)) }
+    var notices by remember { mutableStateOf(AppSettings.carNotices(context) == true) }
+    var nightDim by remember { mutableStateOf(AppSettings.nightDim(context)) }
     var pickingTheme by remember { mutableStateOf(false) }
     var photoMenu by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -258,6 +260,30 @@ private fun CarHomeGroup() {
                 Switch(checked = weather, onCheckedChange = {
                     weather = it
                     AppSettings.setDashWeather(context, it)
+                })
+            },
+        )
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            headlineContent = { Text(stringResource(R.string.settings_car_notices), style = MaterialTheme.typography.bodyLarge) },
+            supportingContent = { Text(stringResource(R.string.settings_car_notices_body), color = Dash.Muted) },
+            leadingContent = { Icon(rememberVectorPainter(Icons.Rounded.Info), contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            trailingContent = {
+                Switch(checked = notices, onCheckedChange = {
+                    notices = it
+                    AppSettings.setCarNotices(context, it)
+                })
+            },
+        )
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            headlineContent = { Text(stringResource(R.string.settings_night_dim), style = MaterialTheme.typography.bodyLarge) },
+            supportingContent = { Text(stringResource(R.string.settings_night_dim_body), color = Dash.Muted) },
+            leadingContent = { Icon(rememberVectorPainter(Icons.Rounded.Info), contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            trailingContent = {
+                Switch(checked = nightDim, onCheckedChange = {
+                    nightDim = it
+                    AppSettings.setNightDim(context, it)
                 })
             },
         )

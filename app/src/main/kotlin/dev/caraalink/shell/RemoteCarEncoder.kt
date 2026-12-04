@@ -87,6 +87,13 @@ class RemoteCarEncoder(
 
     fun launchSplit(component: String) { client?.launchSplit(component) }
 
+    /** A spot over the apps area whose touches stay with our screen, or null for none. */
+    fun touchHole(area: android.graphics.Rect?) {
+        if (area == null) client?.touchHole(0, 0, 0, 0) else client?.touchHole(area.left, area.top, area.width(), area.height())
+    }
+
+    fun followPhone() { client?.followPhone() }
+
     override fun release() {
         client?.stopVideo()
         client?.close()

@@ -450,6 +450,8 @@ class CarSession(
             display.splitArea = { area -> remote?.splitArea(area) }
             display.appsArea = { area -> remote?.appsArea(area) }
             display.appsTouch = { on -> remote?.appsTouch(on) }
+            display.touchHole = { area -> remote?.touchHole(area) }
+            display.followPhone = { remote?.followPhone() }
             display.appBack = { remote?.key(android.view.KeyEvent.KEYCODE_BACK) }
             display.hostLauncher = { remote?.launch("${context.packageName}/${dev.caraalink.video.CarHostActivity::class.java.name}") }
             display.attachExternal(enc.display!!)
@@ -460,6 +462,8 @@ class CarSession(
             display.splitArea = null
             display.appsArea = null
             display.appsTouch = null
+            display.touchHole = null
+            display.followPhone = null
             display.appBack = null
             display.hostLauncher = null
             display.attach((enc as CarVideoEncoder).inputSurface, config.encodeWidth, config.encodeHeight)

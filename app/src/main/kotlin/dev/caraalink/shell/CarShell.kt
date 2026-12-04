@@ -37,7 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger
 object CarShell {
 
     const val PORT = 47231
-    const val PROTOCOL = 5
+    const val PROTOCOL = 6
     const val PID_FILE = "/data/local/tmp/drivedeck_car.pid"
     private const val LEGACY_PID_FILE = "/data/local/tmp/aabridge_car.pid"
 
@@ -56,6 +56,10 @@ object CarShell {
     /** Split screen: where the second apps display sits (w 0: split closed), and opening an app there. */
     const val OP_SPLIT_AREA = 13
     const val OP_LAUNCH_SPLIT = 14
+    /** A spot over the apps area where our own screen takes the touches (a notice there). */
+    const val OP_TOUCH_HOLE = 15
+    /** The voice assistant was asked from the car: the next app it opens on the phone goes to the car. */
+    const val OP_FOLLOW_PHONE = 16
 
     const val MSG_DISPLAY = 1
     const val MSG_FRAME = 2
@@ -326,6 +330,10 @@ object CarShell {
             it.writeByte(OP_SPLIT_AREA); it.writeInt(x); it.writeInt(y); it.writeInt(w); it.writeInt(h)
         }
         fun launchSplit(component: String) = send { it.writeByte(OP_LAUNCH_SPLIT); it.writeUTF(component) }
+        fun touchHole(x: Int, y: Int, w: Int, h: Int) = send {
+            it.writeByte(OP_TOUCH_HOLE); it.writeInt(x); it.writeInt(y); it.writeInt(w); it.writeInt(h)
+        }
+        fun followPhone() = send { it.writeByte(OP_FOLLOW_PHONE) }
         fun stopVideo() = send { it.writeByte(OP_STOP) }
 
         /** Reads helper messages until the connection ends. Call from a dedicated thread. */

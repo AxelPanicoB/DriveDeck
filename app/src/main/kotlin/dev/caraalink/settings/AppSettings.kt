@@ -145,6 +145,17 @@ object AppSettings {
     /** Weather on the car's home screen: sends a rounded location (~1 km) to Open-Meteo. */
     fun dashWeather(context: Context): Boolean = prefs(context).getBoolean("dash_weather", true)
 
+    /** Notices on the car screen: null until the driver answers the question the car asks the first time. */
+    fun carNotices(context: Context): Boolean? =
+        if (prefs(context).contains("car_notices")) prefs(context).getBoolean("car_notices", true) else null
+
+    fun setCarNotices(context: Context, on: Boolean) = prefs(context).edit().putBoolean("car_notices", on).apply()
+
+    /** The car screen a little darker at night, so it doesn't dazzle. */
+    fun nightDim(context: Context): Boolean = prefs(context).getBoolean("night_dim", true)
+
+    fun setNightDim(context: Context, on: Boolean) = prefs(context).edit().putBoolean("night_dim", on).apply()
+
     fun setDashWeather(context: Context, on: Boolean) =
         prefs(context).edit().putBoolean("dash_weather", on).apply()
 

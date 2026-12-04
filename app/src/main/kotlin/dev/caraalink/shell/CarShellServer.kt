@@ -56,6 +56,10 @@ object CarShellServer {
     @Volatile private var splitFocused = false
     /** False while DriveDeck covers the apps area (its app drawer): touches there are for DriveDeck then. */
     @Volatile private var appsTouch = true
+    /** Our notice over the apps area: its touches go to our screen, not the app under it. */
+    @Volatile private var touchHole: android.graphics.Rect? = null
+    /** Until when an app the assistant opens on the phone moves to the car. */
+    @Volatile private var followUntil = 0L
     private var carDpi = 160
     private var encoder: CarVideoEncoder? = null
     @Volatile private var out: DataOutputStream? = null
@@ -152,6 +156,11 @@ object CarShellServer {
                     onMain { setSplitArea(x, y, w, h) }
                 }
                 CarShell.OP_LAUNCH_SPLIT -> launchSplit(input.readUTF())
+                CarShell.OP_TOUCH_HOLE -> {
+                    val x = input.readInt(); val y = input.readInt(); val w = input.readInt(); val h = input.readInt()
+                    touchHole = if (w > 0 && h > 0) android.graphics.Rect(x, y, x + w, y + h) else null
+                }
+                CarShell.OP_FOLLOW_PHONE -> followPhone()
                 CarShell.OP_STOP -> onMain { stopVideo() }
                 CarShell.OP_RESTART -> restart(input.readUTF())
                 CarShell.OP_PING -> synchronized(output) { output.writeByte(CarShell.MSG_PONG); output.flush() }
@@ -281,7 +290,10 @@ object CarShellServer {
             val apps = appsDisplay?.display?.displayId
             val split = splitArea
             val splitId = splitDisplay?.display?.displayId
-            touchTarget = if (appsTouch && split != null && splitId != null && split.contains(carX.toInt(), carY.toInt())) {
+            val hole = touchHole
+            touchTarget = if (hole != null && hole.contains(carX.toInt(), carY.toInt())) {
+                display?.display?.displayId?.let { Triple(it, 0f, 0f) }
+            } else if (appsTouch && split != null && splitId != null && split.contains(carX.toInt(), carY.toInt())) {
                 splitFocused = true
                 Triple(splitId, split.left.toFloat(), split.top.toFloat())
             } else if (appsTouch && area != null && apps != null && area.contains(carX.toInt(), carY.toInt())) {
@@ -514,6 +526,36 @@ object CarShellServer {
         runCatching { File(PIP_FILE).delete() }
     }
 
+    /**
+     * The driver asked the voice assistant (Gemini) from the car: it opens apps on the phone, so for a little
+     * while move the first app that comes up there over to the car's apps area.
+     */
+    private fun followPhone() {
+        val target = appsDisplay?.display?.displayId ?: return log("assistant: no apps area to send apps to")
+        val start = tasks(0).firstOrNull()?.id
+        val first = followUntil < System.currentTimeMillis()
+        followUntil = System.currentTimeMillis() + FOLLOW_MS
+        log("assistant asked from the car: watching the phone for an app")
+        if (!first) return
+        Thread({
+            var last = start
+            while (System.currentTimeMillis() < followUntil) {
+                Thread.sleep(600)
+                val top = tasks(0).firstOrNull() ?: continue
+                if (top.id == last) continue
+                last = top.id
+                if (top.packages.isEmpty() || top.packages.any { it in FOLLOW_SKIP || "launcher" in it }) continue
+                val pkg = top.packages.first()
+                followUntil = 0
+                apps.execute {
+                    noPip(pkg)
+                    val moved = run(listOf("am", "display", "move-stack", top.id, target.toString()))
+                    log("assistant opened $pkg: on the car ${moved.ifEmpty { "ok" }}")
+                }
+            }
+        }, "follow-phone").apply { isDaemon = true }.start()
+    }
+
     /** Apps whose floating window we turned off for the car (touched only on the [apps] thread). */
     private val pipOff = mutableSetOf<String>()
 
@@ -742,6 +784,13 @@ object CarShellServer {
     private const val SPLIT_DISPLAY_NAME = "DriveDeck apps 2"
     /** Let phone-only portrait apps take the car's shape (Android 14+; unknown ones are simply refused). */
     private val ORIENTATION_OVERRIDES = listOf("OVERRIDE_ANY_ORIENTATION_TO_USER", "OVERRIDE_ANY_ORIENTATION", "FORCE_RESIZE_APP")
+    private const val FOLLOW_MS = 25_000L
+    /** Not apps to move to the car: the assistant itself, phone home screens, the system, us. */
+    private val FOLLOW_SKIP = setOf(
+        dev.caraalink.BuildConfig.APPLICATION_ID, "com.google.android.googlequicksearchbox", "com.google.android.apps.bard",
+        "com.google.android.apps.googleassistant", "com.miui.home", "com.mi.android.globallauncher", "com.android.systemui",
+        "com.google.android.apps.nexuslauncher", "com.android.launcher3", "com.sec.android.app.launcher",
+    )
     private const val PIP_FILE = "/data/local/tmp/drivedeck_nopip.txt"
     private const val KEEP_DISPLAY_MS = 30_000L
     private const val XIAOMI_FREEFORM_SCALE = 0.7f

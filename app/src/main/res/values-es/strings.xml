@@ -165,6 +165,17 @@
     <string name="car_most_used">Las que más usas</string>
     <string name="car_search_hint">Buscar app</string>
     <string name="car_search_none">Ninguna app con ese nombre</string>
+    <string name="car_notices_ask">¿Mostrar notificaciones en el carro?</string>
+    <string name="car_notices_ask_hint">Mensajes de WhatsApp y otras apps, arriba del mapa</string>
+    <string name="car_notices_yes">Sí, mostrar</string>
+    <string name="car_notices_no">No</string>
+    <string name="car_notice_open">Abrir</string>
+    <string name="car_notice_read">Leer</string>
+    <string name="car_notice_spoken">%1$s dice: %2$s</string>
+    <string name="settings_car_notices">Notificaciones en el carro</string>
+    <string name="settings_car_notices_body">Muestra mensajes y avisos arriba del mapa, con botón para leerlos en voz alta</string>
+    <string name="settings_night_dim">Pantalla más oscura de noche</string>
+    <string name="settings_night_dim_body">Al anochecer la pantalla del carro baja su brillo para no deslumbrar</string>
     <string name="car_all_apps">Todas las apps</string>
     <string name="car_music_no_access">Toca para ver tu música</string>
     <string name="car_music_no_access_hint">En el celular, permite el acceso a notificaciones de DriveDeck</string>
