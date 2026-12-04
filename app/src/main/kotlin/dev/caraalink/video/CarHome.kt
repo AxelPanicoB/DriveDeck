@@ -311,6 +311,7 @@ class CarHome(
                     openCounted(app)
                 }
             }
+            if (n.reply != null) action("🎤 " + ui.getString(R.string.car_notice_reply)) { replyByVoice(n) }
             action("🔊 " + ui.getString(R.string.car_notice_read), strong = true) { readAloud(n) }
         }
         card.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
@@ -377,9 +378,14 @@ class CarHome(
      */
     private fun listen() {
         if (!android.speech.SpeechRecognizer.isRecognitionAvailable(context)) return openAssistant()
+        hear(ui.getString(R.string.car_voice_listening), ui.getString(R.string.car_voice_examples)) { command(it) }
+    }
+
+    /** Listens once, showing [title] and [hint] meanwhile, and hands over what was said. */
+    private fun hear(title: String, hint: String, onText: (String) -> Unit) {
         logger.log("voice: listening")
         val r = recognizer ?: android.speech.SpeechRecognizer.createSpeechRecognizer(context).also { recognizer = it }
-        showCard(ui.getString(R.string.car_voice_listening), ui.getString(R.string.car_voice_examples), R.drawable.ic_mic)
+        showCard(title, hint, R.drawable.ic_mic)
         r.setRecognitionListener(object : android.speech.RecognitionListener {
             override fun onReadyForSpeech(params: android.os.Bundle?) = Unit
             override fun onBeginningOfSpeech() = Unit
@@ -393,7 +399,7 @@ class CarHome(
             override fun onResults(results: android.os.Bundle?) {
                 val said = heard(results)
                 if (said == null) showCard(ui.getString(R.string.car_voice_missed), ui.getString(R.string.car_voice_examples), R.drawable.ic_mic, NOTICE_MS / 2)
-                else command(said)
+                else onText(said)
             }
             override fun onError(error: Int) {
                 logger.log("voice: error $error")
@@ -436,6 +442,11 @@ class CarHome(
             Regex("^(reproduce|continua|play|resume|pon (la )?musica)\\b").containsMatchIn(p) ->
                 if (!playing) media(NowPlaying.Button.PLAY_PAUSE, R.string.car_voice_playing) else dropNotice()
             destination != null && destination.isNotEmpty() -> navigate(destination)
+            Regex("\\b(responde|responder|contesta|contestar|reply)\\b").containsMatchIn(p) -> {
+                val n = lastNotice?.takeIf { it.reply != null }
+                if (n != null) replyByVoice(n)
+                else showCard(ui.getString(R.string.car_voice_no_message), "“$said”", R.drawable.ic_mic, NOTICE_MS / 2)
+            }
             Regex("\\b(lee|leer|leeme|read)\\b").containsMatchIn(p) -> {
                 val n = lastNotice
                 if (n != null) { dropNotice(); readAloud(n) }
@@ -476,7 +487,26 @@ class CarHome(
     private var cardText: TextView? = null
 
     /** A short card where notices go: what the voice heard and did. */
-    private fun showCard(title: String, text: String, icon: Int, ms: Long = NOTICE_MS) {
+    /** Dictate an answer to [n], see it, then send it (or say it again). */
+    private fun replyByVoice(n: dev.caraalink.service.CarNotices.Notice) {
+        val who = n.title.ifEmpty { n.app }
+        hear(ui.getString(R.string.car_reply_dictate, who), n.text) { answer ->
+            showCard(
+                ui.getString(R.string.car_reply_confirm, who), "“$answer”", R.drawable.ic_mic, NOTICE_MS * 2,
+                actions = listOf(
+                    ui.getString(R.string.car_reply_again) to { replyByVoice(n) },
+                    ui.getString(R.string.car_reply_send) to {
+                        val sent = dev.caraalink.service.CarNotices.reply(context, n, answer)
+                        logger.log("reply to ${n.packageName}: ${if (sent) "sent" else "failed"}")
+                        showCard(ui.getString(if (sent) R.string.car_reply_sent else R.string.car_reply_failed), "“$answer”", R.drawable.ic_mic, NOTICE_MS / 3)
+                    },
+                ),
+            )
+        }
+    }
+
+    /** [actions]: buttons under the text, the last one stands out. */
+    private fun showCard(title: String, text: String, icon: Int, ms: Long = NOTICE_MS, actions: List<Pair<String, () -> Unit>> = emptyList()) {
         dropNotice()
         val card = LinearLayout(ui).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -499,7 +529,29 @@ class CarHome(
             recognizer?.cancel()
             dropNotice()
         }, square(44))
-        placeCard(card, ms)
+        if (actions.isEmpty()) return placeCard(card, ms)
+        val box = LinearLayout(ui).apply {
+            orientation = LinearLayout.VERTICAL
+            background = card.background
+            elevation = card.elevation
+            isClickable = true
+            setPadding(0, 0, dp(14), dp(14))
+        }
+        card.background = null
+        card.elevation = 0f
+        box.addView(card)
+        val row = LinearLayout(ui).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+        actions.forEachIndexed { i, (text, onClick) ->
+            val strong = i == actions.lastIndex
+            row.addView(label(text, 16f, if (strong) Color.BLACK else TEXT, bold = true).apply {
+                background = round(if (strong) ACCENT else CARD, 22)
+                setPadding(dp(20), 0, dp(20), 0)
+                isClickable = true
+                setOnClickListener { onClick() }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)).apply { marginStart = dp(10) })
+        }
+        box.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        placeCard(box, ms)
     }
 
     /** Over the apps area, at its top and centred: the map stays in sight below it. Its touches are ours. */

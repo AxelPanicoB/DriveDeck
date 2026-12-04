@@ -29,7 +29,22 @@ class NowPlayingListener : NotificationListenerService() {
 
 /** New notifications for the car screen, while it shows (it sets [listener]). */
 object CarNotices {
-    data class Notice(val key: String, val packageName: String, val app: String, val title: String, val text: String)
+    /** [reply]: the notification's own reply (WhatsApp and other chats have one), what Android Auto answers with. */
+    data class Notice(
+        val key: String, val packageName: String, val app: String, val title: String, val text: String,
+        val reply: android.app.Notification.Action? = null,
+    )
+
+    /** Answers [n] with [text] through the app's own reply, as if typed in the notification. */
+    fun reply(context: Context, n: Notice, text: String): Boolean {
+        val action = n.reply ?: return false
+        val inputs = action.remoteInputs ?: return false
+        val results = android.os.Bundle().apply { inputs.forEach { putCharSequence(it.resultKey, text) } }
+        val intent = android.content.Intent()
+        android.app.RemoteInput.addResultsToIntent(inputs, intent, results)
+        android.app.RemoteInput.setResultsSource(intent, android.app.RemoteInput.SOURCE_FREE_FORM_INPUT)
+        return runCatching { action.actionIntent.send(context, 0, intent); true }.getOrDefault(false)
+    }
 
     @Volatile var listener: ((Notice) -> Unit)? = null
     /** Android binds the listener on its own, but after an update HyperOS sometimes doesn't: see [wake]. */
@@ -67,7 +82,10 @@ object CarNotices {
         if (lastText.put(sbn.key, seen) == seen) return null
         val pm = context.packageManager
         val app = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(sbn.packageName, 0)).toString() }.getOrDefault(sbn.packageName)
-        return Notice(sbn.key, sbn.packageName, app, title, text)
+        val reply = n.actions?.filter { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true }?.let { replies ->
+            replies.firstOrNull { it.semanticAction == android.app.Notification.Action.SEMANTIC_ACTION_REPLY } ?: replies.firstOrNull()
+        }
+        return Notice(sbn.key, sbn.packageName, app, title, text, reply)
     }
 }
 

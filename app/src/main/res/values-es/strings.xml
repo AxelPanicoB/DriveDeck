@@ -177,7 +177,7 @@
     <string name="settings_night_dim">Pantalla más oscura de noche</string>
     <string name="settings_night_dim_body">Al anochecer la pantalla del carro baja su brillo para no deslumbrar</string>
     <string name="car_voice_listening">Te escucho…</string>
-    <string name="car_voice_examples">“Abre Spotify” · “Navega a casa” · “Siguiente canción” · “Lee el mensaje”</string>
+    <string name="car_voice_examples">“Abre Spotify” · “Navega a casa” · “Siguiente canción” · “Lee el mensaje” · “Responde”</string>
     <string name="car_voice_missed">No te escuché</string>
     <string name="car_voice_unknown">No entendí</string>
     <string name="car_voice_gemini_hint">mantén presionado el micrófono para Gemini</string>
@@ -188,6 +188,13 @@
     <string name="car_voice_paused">Música en pausa</string>
     <string name="car_voice_playing">Reproduciendo</string>
     <string name="car_voice_no_message">No hay mensajes para leer</string>
+    <string name="car_notice_reply">Responder</string>
+    <string name="car_reply_dictate">Dicta tu respuesta para %1$s</string>
+    <string name="car_reply_confirm">¿Enviar a %1$s?</string>
+    <string name="car_reply_again">Otra vez</string>
+    <string name="car_reply_send">Enviar</string>
+    <string name="car_reply_sent">Enviado</string>
+    <string name="car_reply_failed">No se pudo enviar</string>
     <string name="car_all_apps">Todas las apps</string>
     <string name="car_music_no_access">Toca para ver tu música</string>
     <string name="car_music_no_access_hint">En el celular, permite el acceso a notificaciones de DriveDeck</string>
