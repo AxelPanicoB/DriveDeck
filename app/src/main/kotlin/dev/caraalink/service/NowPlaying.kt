@@ -25,6 +25,11 @@ class NowPlayingListener : NotificationListenerService() {
         val listener = CarNotices.listener ?: return
         runCatching { CarNotices.from(this, sbn, rankingMap) }.getOrNull()?.let(listener)
     }
+
+    override fun onNotificationRemoved(sbn: android.service.notification.StatusBarNotification) {
+        CarNotices.forget(sbn.key)
+        CarNotices.removed?.invoke(sbn.key)
+    }
 }
 
 /** New notifications for the car screen, while it shows (it sets [listener]). */
@@ -33,7 +38,19 @@ object CarNotices {
     data class Notice(
         val key: String, val packageName: String, val app: String, val title: String, val text: String,
         val reply: android.app.Notification.Action? = null,
-    )
+        /** A call from an app (WhatsApp, Telegram...): its buttons, Answer / Decline / Hang up, as the app names them. */
+        val call: List<android.app.Notification.Action> = emptyList(),
+    ) {
+        val isCall get() = call.isNotEmpty()
+    }
+
+    /** Presses one of a call's buttons. */
+    fun press(context: Context, action: android.app.Notification.Action): Boolean =
+        runCatching { action.actionIntent.send(context, 0, null); true }.getOrDefault(false)
+
+    @Volatile var removed: ((String) -> Unit)? = null
+
+    fun forget(key: String) { lastText.remove(key) }
 
     /** Answers [n] with [text] through the app's own reply, as if typed in the notification. */
     fun reply(context: Context, n: Notice, text: String): Boolean {
@@ -57,17 +74,26 @@ object CarNotices {
     }
     private val lastText = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    /** Kinds that aren't news for the driver: calls (the car shows those), music, maps, downloads... */
+    /** Kinds that aren't news for the driver: music, maps, downloads... (calls are handled on their own) */
     private val SKIP_CATEGORIES = setOf(
-        android.app.Notification.CATEGORY_CALL, android.app.Notification.CATEGORY_TRANSPORT,
+        android.app.Notification.CATEGORY_TRANSPORT,
         android.app.Notification.CATEGORY_NAVIGATION, android.app.Notification.CATEGORY_PROGRESS,
         android.app.Notification.CATEGORY_SERVICE, android.app.Notification.CATEGORY_SYSTEM,
         android.app.Notification.CATEGORY_STATUS, android.app.Notification.CATEGORY_ALARM,
     )
 
+    private val PHONE_APPS = listOf(
+        "com.google.android.dialer", "com.android.dialer", "com.android.phone", "com.android.server.telecom",
+        "com.android.incallui", "com.samsung.android.incallui", "com.samsung.android.dialer",
+    )
+
     fun from(context: Context, sbn: android.service.notification.StatusBarNotification, ranking: NotificationListenerService.RankingMap?): Notice? {
         val n = sbn.notification
-        if (sbn.packageName == context.packageName || sbn.isOngoing) return null
+        if (sbn.packageName == context.packageName) return null
+        // Phone calls: the car shows those itself over Bluetooth. App calls (WhatsApp...) it doesn't: show them.
+        val isCall = n.category == android.app.Notification.CATEGORY_CALL
+        if (isCall && PHONE_APPS.any { sbn.packageName.startsWith(it) }) return null
+        if (!isCall && sbn.isOngoing) return null
         if (n.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0) return null
         if (n.category in SKIP_CATEGORIES) return null
         if (n.extras.getString(android.app.Notification.EXTRA_TEMPLATE)?.contains("MediaStyle") == true) return null
@@ -85,6 +111,7 @@ object CarNotices {
         val reply = n.actions?.filter { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true }?.let { replies ->
             replies.firstOrNull { it.semanticAction == android.app.Notification.Action.SEMANTIC_ACTION_REPLY } ?: replies.firstOrNull()
         }
+        if (isCall) return Notice(sbn.key, sbn.packageName, app, title, text, call = n.actions?.toList().orEmpty().take(3))
         return Notice(sbn.key, sbn.packageName, app, title, text, reply)
     }
 }

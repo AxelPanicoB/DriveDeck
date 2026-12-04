@@ -155,16 +155,18 @@ class CarHome(
         apps.layoutParams = (apps.layoutParams as FrameLayout.LayoutParams).apply {
             leftMargin = railWidth
             width = first
+            topMargin = callTop
         }
         val on = splitOn && appMode
         divider.visibility = if (on) View.VISIBLE else View.GONE
         split.visibility = if (on) View.VISIBLE else View.GONE
         if (on) {
             divider.translationX = 0f
-            divider.layoutParams = (divider.layoutParams as FrameLayout.LayoutParams).apply { leftMargin = railWidth + first; width = bar }
+            divider.layoutParams = (divider.layoutParams as FrameLayout.LayoutParams).apply { leftMargin = railWidth + first; width = bar; topMargin = callTop }
             split.layoutParams = (split.layoutParams as FrameLayout.LayoutParams).apply {
                 leftMargin = railWidth + first + bar
                 width = room - first - bar
+                topMargin = callTop
             }
         }
         splitButton.setImageResource(if (splitOn) R.drawable.ic_split_close else R.drawable.ic_split)
@@ -176,7 +178,7 @@ class CarHome(
     /** Puts [mask] exactly over [pane]. */
     private fun follow(mask: View, pane: View) {
         val lp = pane.layoutParams as FrameLayout.LayoutParams
-        mask.layoutParams = (mask.layoutParams as FrameLayout.LayoutParams).apply { leftMargin = lp.leftMargin; width = lp.width }
+        mask.layoutParams = (mask.layoutParams as FrameLayout.LayoutParams).apply { leftMargin = lp.leftMargin; width = lp.width; topMargin = lp.topMargin }
         mask.visibility = pane.visibility
     }
 
@@ -209,6 +211,7 @@ class CarHome(
         layoutPanes()
         bottomButton.text = if (app) "⌂" else "▦"
         dev.caraalink.service.CarNotices.listener = { n -> main.post { onNotice(n) } }
+        dev.caraalink.service.CarNotices.removed = { key -> main.post { if (key == shownKey) dropNotice() } }
         dev.caraalink.service.CarNotices.wake(context)
         if (!running) {
             running = true
@@ -232,6 +235,7 @@ class CarHome(
         closeDrawer()
         dropNotice()
         dev.caraalink.service.CarNotices.listener = null
+        dev.caraalink.service.CarNotices.removed = null
         tts?.shutdown()
         tts = null
         recognizer?.destroy()
@@ -246,11 +250,29 @@ class CarHome(
 
     private fun onNotice(n: dev.caraalink.service.CarNotices.Notice) {
         if (!running) return
+        if (n.isCall) return showCall(n)
         when (AppSettings.carNotices(context)) {
             false -> return
             null -> showNotice(n, ask = true)
             true -> showNotice(n, ask = false)
         }
+    }
+
+    private var shownKey: String? = null
+
+    /** A call from an app (WhatsApp...): who, and its own buttons (answer, decline, hang up). Stays while it rings. */
+    private fun showCall(n: dev.caraalink.service.CarNotices.Notice) {
+        logger.log("call notice from ${n.packageName}")
+        val answer = Regex("(?i)contest|respond|acept|answer|accept")
+        val actions = n.call.map { a ->
+            a.title.toString() to {
+                val ok = dev.caraalink.service.CarNotices.press(context, a)
+                logger.log("call notice: ${if (ok) "pressed" else "failed"}")
+                dropNotice()
+            }
+        }.sortedBy { if (answer.containsMatchIn(it.first)) 1 else 0 }
+        showCard(listOf(n.app, n.title).filter { it.isNotEmpty() }.distinct().joinToString(" · "), n.text, R.drawable.ic_mic, CALL_CARD_MS, actions)
+        shownKey = n.key
     }
 
     /** A card at the top of the apps area; [ask]: first the question whether the driver wants these at all. */
@@ -321,6 +343,7 @@ class CarHome(
     }
 
     private fun dropNotice() {
+        shownKey = null
         main.removeCallbacks(dropNoticeLater)
         notice?.let { (it.parent as? ViewGroup)?.removeView(it) }
         if (notice != null) onTouchHole(null)
@@ -636,7 +659,7 @@ class CarHome(
         val pane = apps.layoutParams as FrameLayout.LayoutParams
         val w = minOf(dp(NOTICE_WIDTH), pane.width - dp(24))
         val left = pane.leftMargin + (pane.width - w) / 2
-        root.addView(card, FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = left; topMargin = dp(12) })
+        root.addView(card, FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = left; topMargin = callTop + dp(12) })
         nightShade.bringToFront()
         notice = card
         card.post {
@@ -673,7 +696,8 @@ class CarHome(
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, w: Int, h: Int) {
                 CarSurfaceProvider.appsSurface = holder.surface
                 appsReady = true
-                onAppsArea(Rect(railWidth, 0, railWidth + w, h))
+                val top = (apps.layoutParams as FrameLayout.LayoutParams).topMargin
+                onAppsArea(Rect(railWidth, top, railWidth + w, top + h))
             }
             override fun surfaceDestroyed(holder: SurfaceHolder) {
                 appsReady = false
@@ -691,7 +715,8 @@ class CarHome(
                 CarSurfaceProvider.splitSurface = holder.surface
                 splitReady = true
                 val left = (split.layoutParams as FrameLayout.LayoutParams).leftMargin
-                onSplitArea(Rect(left, 0, left + w, h))
+                val top = (split.layoutParams as FrameLayout.LayoutParams).topMargin
+                onSplitArea(Rect(left, top, left + w, top + h))
             }
             override fun surfaceDestroyed(holder: SurfaceHolder) {
                 splitReady = false
@@ -1066,10 +1091,28 @@ class CarHome(
         openCounted(app)
     }
 
+    /**
+     * During a call (phone or WhatsApp) the car's own stereo draws its call bar over the top of the screen,
+     * and nothing from the phone can hide it: move the apps down below it until the call ends.
+     */
+    private var callTop = 0
+    private val audio by lazy { context.getSystemService(android.media.AudioManager::class.java) }
+
+    private fun refreshCall() {
+        val mode = audio?.mode
+        val inCall = mode == android.media.AudioManager.MODE_IN_CALL || mode == android.media.AudioManager.MODE_IN_COMMUNICATION
+        val want = if (inCall) height * CALL_BAR_PERCENT / 100 else 0
+        if (want == callTop) return
+        callTop = want
+        logger.log(if (inCall) "call: apps moved below the car's call bar" else "call over: apps back to the top")
+        layoutPanes()
+    }
+
     private fun refresh() {
         if (!running) return
         refreshShortcuts()
         refreshNight()
+        refreshCall()
         if (SystemClock.elapsedRealtime() - lastFix > STALE_MS) speed.text = "-- km/h"
         if (appMode) return
         val track = runCatching { NowPlaying.current(context) }.getOrNull()
@@ -1213,6 +1256,9 @@ class CarHome(
         const val NOTICE_MS = 10_000L
         const val GEMINI = "com.google.android.apps.bard"
         const val CALL_DELAY_MS = 4_000L
+        const val CALL_CARD_MS = 45_000L
+        /** How much of the screen's height the car's call bar takes (from photos of the Emgrand's). */
+        const val CALL_BAR_PERCENT = 20
         const val NOTICE_WIDTH = 560
         val CARD = Color.parseColor("#F21B2230")
         val TEXT = Color.parseColor("#F1F5F9")
