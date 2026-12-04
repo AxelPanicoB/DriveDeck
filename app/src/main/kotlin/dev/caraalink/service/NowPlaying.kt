@@ -165,7 +165,33 @@ object NowPlaying {
         val art = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-        return Track(title, artist, playing(c), c.packageName, art)
+        return Track(title, artist, playing(c), c.packageName, art).also { remember(context, it) }
+    }
+
+    /**
+     * What the car card shows: the song now, else the last one heard, paused. A paused player often
+     * stops announcing its song (Spotify after a while, or before it's opened), which left the card empty.
+     */
+    fun shown(context: Context): Track? =
+        if (!hasAccess(context)) null else current(context) ?: last ?: saved(context)
+
+    @Volatile private var last: Track? = null
+
+    private fun prefs(context: Context) = context.getSharedPreferences("now_playing", Context.MODE_PRIVATE)
+
+    private fun remember(context: Context, t: Track) {
+        val before = last
+        last = t.copy(playing = false)
+        if (before?.title == t.title && before.artist == t.artist && before.packageName == t.packageName) return
+        prefs(context).edit().putString("title", t.title).putString("artist", t.artist).putString("package", t.packageName).apply()
+    }
+
+    /** The last song from an earlier run (no cover: just its name and app). */
+    private fun saved(context: Context): Track? {
+        val p = prefs(context)
+        val title = p.getString("title", null) ?: return null
+        val pkg = p.getString("package", null) ?: return null
+        return Track(title, p.getString("artist", null), false, pkg).also { last = it }
     }
 
     /**

@@ -1115,7 +1115,7 @@ class CarHome(
         refreshCall()
         if (SystemClock.elapsedRealtime() - lastFix > STALE_MS) speed.text = "-- km/h"
         if (appMode) return
-        val track = runCatching { NowPlaying.current(context) }.getOrNull()
+        val track = runCatching { NowPlaying.shown(context) }.getOrNull()
 
         val access = NowPlaying.hasAccess(context)
         setIfChanged(musicTitle, track?.title ?: ui.getString(if (access) R.string.dash_music else R.string.car_music_no_access))
@@ -1153,7 +1153,7 @@ class CarHome(
 
     /** Shortcuts: the map app, what's playing, then the usual driving apps, five at most. */
     private fun refreshShortcuts() {
-        val track = runCatching { NowPlaying.current(context) }.getOrNull()
+        val track = runCatching { NowPlaying.shown(context) }.getOrNull()
         musicPackage = track?.packageName
         val wanted = if (CarApps.railPicked(context)) CarApps.rail(context) else buildList {
             CarApps.mapApp(context)?.let { add(it) }
