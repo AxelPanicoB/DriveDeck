@@ -254,6 +254,10 @@ class UsbLinkForegroundService : Service() {
                 session = null
                 if (!stopping && isTransportIoFailure(reason) && pendingAccessory != null) {
                     scheduleTransportReconnect()
+                } else if (!stopping && reason.contains("never asked for the picture") && pendingAccessory != null) {
+                    // The car took the settings but never asked for the picture: a new connection gets it going.
+                    // Waiting for the car to plug us in again took half a minute or more; open it again ourselves.
+                    scheduleTransportReconnect(fast = true)
                 } else {
                     stopSelfCleanly()
                 }
@@ -560,7 +564,7 @@ class UsbLinkForegroundService : Service() {
         reason.contains("read failed", ignoreCase = true) || reason.contains("write failed", ignoreCase = true) ||
             reason.startsWith("watchdog")
 
-    private fun scheduleTransportReconnect() {
+    private fun scheduleTransportReconnect(fast: Boolean = false) {
         val accessory = pendingAccessory ?: return
         val qd = accessory.manufacturer == QdTransport.MANUFACTURER
         // QDLink keeps trying while plugged in; an unplug still stops the service through detachReceiver.
@@ -570,7 +574,8 @@ class UsbLinkForegroundService : Service() {
             return
         }
         transportReconnectAttempts++
-        val delayMs = if (qd) QD_RECONNECT_DELAYS_MS[minOf(transportReconnectAttempts, QD_RECONNECT_DELAYS_MS.size) - 1]
+        val delayMs = if (fast && transportReconnectAttempts <= QD_FAST_TRIES) QD_FAST_REOPEN_MS
+            else if (qd) QD_RECONNECT_DELAYS_MS[minOf(transportReconnectAttempts, QD_RECONNECT_DELAYS_MS.size) - 1]
             else TRANSPORT_RECONNECT_BASE_DELAY_MS * (1L shl (transportReconnectAttempts - 1))
         Log.i(TAG, "scheduleTransportReconnect: attempt $transportReconnectAttempts in ${delayMs}ms")
         val runnable = Runnable {
@@ -689,6 +694,9 @@ class UsbLinkForegroundService : Service() {
         private const val TRANSPORT_RECONNECT_BASE_DELAY_MS = 2_000L
         /** QDLink ignores a cable session within 6 s of the last one (Shams-eldin's Emgrand Auto, from QDLink's code). */
         private val QD_RECONNECT_DELAYS_MS = longArrayOf(6_000, 6_000, 10_000, 30_000, 60_000)
+        /** The car never asked for the picture: open the connection again this soon, this many times. */
+        private const val QD_FAST_REOPEN_MS = 1_000L
+        private const val QD_FAST_TRIES = 3
         private const val OPEN_TO_RECONNECT_ID = 4
         private const val SEARCH_TIMEOUT_MS = 30_000L
         private const val CONNECT_TIMEOUT_MS = 30_000L

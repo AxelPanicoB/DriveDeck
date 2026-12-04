@@ -465,15 +465,19 @@ class CarHome(
             gravity = Gravity.CENTER_HORIZONTAL
         }
         rail.addView(shortcuts, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 0, 1f).apply { topMargin = dp(6) })
+        // Only as many shortcuts as fit: the music buttons below take room when something plays.
+        shortcuts.addOnLayoutChangeListener { v, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) v.post { fitShortcuts() }
+        }
         // With an app open the music card is hidden: play/pause and next stay at hand here.
         railMusic = LinearLayout(ui).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             visibility = View.GONE
         }
-        railPlay = mediaButton("▶", NowPlaying.Button.PLAY_PAUSE)
+        railPlay = mediaButton("▶", NowPlaying.Button.PLAY_PAUSE, rail = true)
         railMusic.addView(railPlay, square(48))
-        railMusic.addView(mediaButton("⏭", NowPlaying.Button.NEXT), square(48).apply { topMargin = dp(6) })
+        railMusic.addView(mediaButton("⏭", NowPlaying.Button.NEXT, rail = true), square(48).apply { topMargin = dp(6) })
         rail.addView(railMusic, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
         rail.addView(iconButton(R.drawable.ic_mic) { openAssistant() }, square(56).apply { bottomMargin = dp(10) })
         splitButton = iconButton(R.drawable.ic_split) {
@@ -866,14 +870,21 @@ class CarHome(
                     }
                 }, square(56).apply { topMargin = dp(8) })
             }
+            shortcuts.post { fitShortcuts() }
         }
     }
 
     // --- small builders ---
 
-    private fun mediaButton(symbol: String, button: NowPlaying.Button, wide: Boolean = false) =
-        label(symbol, 22f, if (wide) Color.BLACK else TEXT, bold = true).apply {
-            background = if (wide) round(TEXT, 27) else GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x33FFFFFF) }
+    /** Hides the shortcuts that don't fit the rail's room for them. */
+    private fun fitShortcuts() {
+        val slots = maxOf(1, shortcuts.height / dp(64))
+        for (i in 0 until shortcuts.childCount) shortcuts.getChildAt(i).visibility = if (i < slots) View.VISIBLE else View.GONE
+    }
+
+    private fun mediaButton(symbol: String, button: NowPlaying.Button, wide: Boolean = false, rail: Boolean = false) =
+        label(symbol, if (rail) 18f else 22f, if (wide) Color.BLACK else if (rail) ACCENT else TEXT, bold = true).apply {
+            background = if (wide) round(TEXT, 27) else GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (rail) CARD else 0x33FFFFFF) }
             isClickable = true
             setOnClickListener {
                 val how = runCatching { NowPlaying.press(context, button) }.getOrElse { "failed: $it" }
