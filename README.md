@@ -1,94 +1,75 @@
-<p align="center">
-  <a href="#download"><img src="docs/social-preview.jpg" alt="AA Bridge: Android Auto on CarbitLink and QDLink car screens. Reported working on Geely, Chery, Changan, BAIC and Livan." width="100%" /></a>
-</p>
+# DriveDeck
+
+Tu propio "Android Auto" en la pantalla del carro, con **todas** las apps de tu celular.
+
+DriveDeck corre en tu celular Android y usa la pantalla del carro (las que traen QDLink o CarbitLink, como las de Geely) como una tablet: Maps o Waze en grande, tu música, y cualquier app que tengas instalada, no solo las que permite Android Auto.
 
 <p align="center">
-  <a href="https://github.com/alimorgaan/AA-Bridge/releases/latest"><img src="https://img.shields.io/github/downloads/alimorgaan/AA-Bridge/total?label=downloads&color=0F766E" alt="Downloads" /></a>
-  <a href="https://github.com/alimorgaan/AA-Bridge/stargazers"><img src="https://img.shields.io/github/stars/alimorgaan/AA-Bridge?style=flat&color=0F766E" alt="Stars" /></a>
+  <img src="docs/screenshots/drivedeck-inicio.png" alt="Inicio de DriveDeck: Maps, música y clima en la pantalla del carro" width="100%" />
 </p>
-
-AA Bridge brings Android Auto to cars whose screen only supports CarbitLink (also called EasyConnection) or QDLink phone mirroring.
-
-The app runs on your phone. It starts a local Android Auto session and sends it to the car, over a USB cable or wirelessly over Wi-Fi Direct. Touches on the car screen go back to Android Auto.
-
-## Download
-
-Download [AA-Bridge.apk](https://github.com/alimorgaan/AA-Bridge/releases/latest/download/AA-Bridge.apk), the latest release. Android asks once to allow installs from your browser or chat app. The app checks for updates by itself.
-
-If AA Bridge works in your car, star this repo. It helps other owners find it.
-
-## Screenshots
-
 <p align="center">
-  <img src="docs/screenshots/android-auto-starting.webp" alt="Android Auto starting on the screen of a 2026 Geely Emgrand" width="480" />
+  <img src="docs/screenshots/drivedeck-dividida.png" alt="Pantalla dividida: YouTube y Maps lado a lado" width="49%" />
+  <img src="docs/screenshots/drivedeck-apps.png" alt="Menú de apps con buscador y las que más usas" width="49%" />
 </p>
-<p align="center"><sub>2026 Geely Emgrand (head unit EC-KY-4350).</sub></p>
-<p align="center">
-  <img src="docs/screenshots/home-searching.png" alt="AA Bridge looking for the car" height="280" />
-  <img src="docs/screenshots/home-connected.jpg" alt="AA Bridge connected, with Android Auto on the car screen" height="280" />
-</p>
+<p align="center"><sub>Geely Emgrand 2025 (QDLink) con un POCO F8 Ultra.</sub></p>
 
-## Will it work in my car?
+## Descarga
 
-- **Tested:** 2026 Geely Emgrand (Egypt, head unit EC-KY-4350), over cable and wireless. One other CarbitLink head unit over cable. A 2026 Geely Emgrand with QDLink over cable.
-- **Reported working by owners:** Geely Atlas Pro 2023 (CarbitLink, cable), Livan X3 Pro (CarbitLink), Chery Tiggo 8 (QDLink), BAIC BJ30 and Changan CS35 Plus.
-- **Likely to work:** cars from Geely, Chery, Jetour, BAIC, JAC, GAC and Proton whose screen has CarbitLink, EasyConnection or a "phone link" app. This list comes from adapter listings and owner guides, not from our own tests.
-- **Tried it in your car?** Open an [issue](../../issues) with the car model and year, the name of the phone-link app on the car screen, cable or wireless, and whether it worked.
+Descarga **DriveDeck.apk** de la [última versión](../../releases/latest). Al abrirlo en el celular, Android pide una vez permiso para instalar apps de esa fuente; si Play Protect avisa, toca "Instalar de todos modos" (sale porque no viene de la Play Store). La app busca actualizaciones sola.
 
-## What you need
+## Qué hace
 
-- An Android 10 or newer phone with Android Auto
-- A car whose screen has CarbitLink, EasyConnection or QDLink
-- A USB data cable, or Wi-Fi turned on for wireless
+- **Maps o Waze en grande**, con una barra a la izquierda y a la derecha la música, el clima y la batería del celular.
+- **Música con portada** (Spotify, YouTube Music, Amazon Music…): pausa y cambia de canción desde la pantalla. Recuerda la última canción.
+- **Cualquier app del celular**: YouTube, Facebook, Instagram, TikTok, Uber Driver, juegos… Con buscador y las que más usas arriba. Las apps verticales se acomodan en horizontal cuando la app lo permite.
+- **Pantalla dividida**: dos apps lado a lado, con divisor ajustable.
+- **Comandos de voz** (botón del micrófono): "abre Spotify", "navega a…", "siguiente canción", "pausa", "llama a…", "lee el mensaje", "responde". Mantenlo presionado para abrir Gemini.
+- **Notificaciones en la pantalla** (WhatsApp y otros chats), leídas en voz alta y con respuesta por voz.
+- **Llamadas de WhatsApp** y otras apps con botones para contestar o colgar. La pantalla de llamada del teléfono se queda en el celular (el carro ya la muestra por Bluetooth).
+- **Rutas al carro**: si Uber, DiDi, InDrive o WhatsApp abren una ruta en Maps o Waze, se pasa sola a la pantalla del carro.
+- **Al volver a subirte** se abre la app que tenías y sigue la música, si iba sonando.
+- **Pantalla más oscura de noche** y **avisos** si el celular se calienta o se queda sin batería.
 
-## Setup
+## Qué necesitas
 
-Video guide in Egyptian Arabic: [Facebook](https://www.facebook.com/AliM.morgaan/videos/opensource-carbitlink-androidauto/1194070902984423/) or [Instagram](https://www.instagram.com/reel/DfsoA1Px5fV/).
+- Un celular Android 11 o más nuevo (el ayudante usa la depuración inalámbrica, que llegó en Android 11).
+- Un carro cuya pantalla tenga QDLink o CarbitLink (EasyConnection).
+- Un cable USB de datos.
+- Wi‑Fi (o el hotspot de otro celular) para encender el "ayudante" la primera vez y después de reiniciar el celular.
 
-The app walks you through this the first time:
+## Cómo se usa
 
-1. Allow notifications, location and the microphone.
-2. Turn on Android Auto developer mode: open Android Auto settings and tap Version 10 times.
-3. Start Android Auto's server: tap ⋮, then Start head unit server.
-4. Connect to your car:
-   - **Cable:** plug the phone into the car's USB port, then choose AA Bridge and Always.
-   - **Wireless:** tap Connect without a cable, then tap your car. Keep the car screen on the phone-link page.
+1. Instala DriveDeck y ábrelo. Un asistente te guía paso a paso: permisos, acceso a notificaciones (para la música y los mensajes) y encender el ayudante.
+2. Conecta el celular al carro con el cable USB. Si el celular pregunta, elige DriveDeck y "Siempre".
+3. La pantalla del carro muestra DriveDeck. Las apps corren en tu celular.
 
-## Every drive
+Si reinicias el celular, abre DriveDeck y vuelve a encender el ayudante (con Wi‑Fi o el hotspot).
 
-- **Cable:** plug in. Android Auto opens on the car screen by itself.
-- **Wireless:** open AA Bridge. It finds your car and connects. You can close the app after that.
+## Límites conocidos
 
-Plugging in the cable while connected wirelessly switches over without restarting Android Auto. Music, navigation voice and calls play through the phone's Bluetooth to the car, so keep the phone paired with the car.
+- **Netflix, Disney+, Max, Crunchyroll** y apps con protección anticopia se ven en negro (se oyen, pero no se ven). Android no deja copiar su imagen a otra pantalla.
+- **DiDi Conductor** se queda en vertical: la app le pide a Android no girarse. Uber Driver sí llena la pantalla.
+- La barra de llamada que dibuja el estéreo del carro no se puede quitar; durante una llamada las apps bajan para que no las tape.
+- Probado en un Geely Emgrand 2025 (QDLink) con un POCO F8 Ultra (HyperOS). En otros carros y celulares puede variar: si lo pruebas, abre un [issue](../../issues) con tu carro, tu celular y cómo te fue.
 
-## If something goes wrong
+Úsala con responsabilidad: configura todo antes de arrancar y no te distraigas manejando.
 
-- **"Android Auto needs a tap":** Android Auto's server stops when the phone restarts. Tap the notification, then ⋮ and Start head unit server.
-- **Stuck on "Starting…":** go to Settings → Apps → Android Auto → Force stop, then start the server again.
-- **The QDLink app opens instead:** go to Settings → Apps → QDLink → Open by default, clear it, then plug in again and choose AA Bridge.
-- **Can't find your car:** make sure the car screen is on and showing the phone-link page, Wi-Fi is on, and the phone is close by.
+## Compilar
 
-## Known limits
-
-- Android Auto's developer mode is not an official feature, so an Android Auto update can break it.
-- QDLink cars work over cable only.
-
-## Building
-
-Needs JDK 17 and the Android SDK.
+Necesita JDK 17 y el Android SDK.
 
 ```bash
 ./gradlew assembleDebug
 ```
 
-Release builds are signed only when `keystore.properties` (storeFile, storePassword, keyAlias, keyPassword) is in the project root. It is gitignored.
+Las versiones release se firman solo si existe `keystore.properties` (storeFile, storePassword, keyAlias, keyPassword) en la raíz del proyecto. Está en .gitignore.
 
-## Credits
+## Créditos
 
-Based on [CarAALink](https://github.com/JObersi10/CarAALink) by JObersi10. The Android Auto head unit certificate comes from aasdk, see [PROVENANCE.md](app/src/main/assets/aa/PROVENANCE.md).
+Basado en [AA Bridge](https://github.com/alimorgaan/AA-Bridge) de Ali Morgaan, que a su vez se basa en [CarAALink](https://github.com/JObersi10/CarAALink) de JObersi10. El certificado de unidad principal de Android Auto viene de aasdk, ver [PROVENANCE.md](app/src/main/assets/aa/PROVENANCE.md).
 
-## License
+## Licencia
 
-GPL-3.0, see [LICENSE](LICENSE).
+GPL-3.0, ver [LICENSE](LICENSE).
 
-Android Auto is a trademark of Google LLC. AA Bridge is not affiliated with Google or the makers of CarbitLink or QDLink.
+Android Auto es una marca de Google LLC. DriveDeck no está afiliado a Google, Geely ni a los fabricantes de QDLink o CarbitLink.

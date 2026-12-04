@@ -32,7 +32,7 @@ import java.security.MessageDigest
 object UpdateChecker {
 
     private const val OWNER = "AxelPanicoB"
-    private const val REPO = "AA-Bridge"
+    private const val REPO = "DriveDeck"
     private const val CHANNEL_ID = "app_updates"
     private const val NOTIFICATION_ID = 4
 
