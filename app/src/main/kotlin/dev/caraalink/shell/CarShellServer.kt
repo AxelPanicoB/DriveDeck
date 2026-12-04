@@ -89,6 +89,7 @@ object CarShellServer {
         }
         // Floating windows we turned off for a car that left while we weren't running: give them back.
         apps.execute { restorePip() }
+        apps.execute { allowAutostart() }
         Thread({ acceptLoop(server, apk) }, "car-shell-accept").start()
         Looper.loop()
     }
@@ -524,6 +525,26 @@ object CarShellServer {
         log("floating window off for $pkg while on the car")
     }
 
+    /**
+     * Xiaomi (HyperOS/MIUI) blocks "autostart" for apps installed from an APK, and with it Android may not connect
+     * DriveDeck's notification listener (song titles, notices on the car): every update left it disconnected.
+     * Allow DriveDeck's own autostart, then have the listener connected again if the driver granted it.
+     */
+    private fun allowAutostart() {
+        if (!Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true)) return
+        val me = dev.caraalink.BuildConfig.APPLICATION_ID
+        if ("ignore" in run(listOf("appops", "get", me, MIUI_AUTOSTART)) || "deny" in run(listOf("appops", "get", me, MIUI_AUTOSTART))) {
+            run(listOf("appops", "set", me, MIUI_AUTOSTART, "allow"))
+            log("autostart allowed for DriveDeck")
+        }
+        val listener = "$me/dev.caraalink.service.NowPlayingListener"
+        val allowed = run(listOf("settings", "get", "secure", "enabled_notification_listeners"))
+        if (listener in allowed) {
+            run(listOf("cmd", "notification", "disallow_listener", listener))
+            run(listOf("cmd", "notification", "allow_listener", listener))
+        }
+    }
+
     private fun restorePip() {
         val saved = runCatching { File(PIP_FILE).readText().split(',') }.getOrDefault(emptyList())
         (saved + pipOff).map { it.trim() }.filter { it.isNotEmpty() }.toSet().forEach {
@@ -800,6 +821,8 @@ object CarShellServer {
     /** Let phone-only portrait apps take the car's shape (Android 14+; unknown ones are simply refused). */
     private val ORIENTATION_OVERRIDES = listOf("OVERRIDE_ANY_ORIENTATION_TO_USER", "OVERRIDE_ANY_ORIENTATION", "FORCE_RESIZE_APP")
     private const val LARGE_SCREEN_DP = 600
+    /** HyperOS/MIUI's own app op for "autostart". */
+    private const val MIUI_AUTOSTART = "10008"
     private const val FOLLOW_MS = 25_000L
     private val ASSISTANTS = setOf(
         "com.google.android.googlequicksearchbox", "com.google.android.apps.bard", "com.google.android.apps.googleassistant",
