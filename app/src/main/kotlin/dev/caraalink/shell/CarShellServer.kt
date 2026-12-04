@@ -574,6 +574,8 @@ object CarShellServer {
                 if (top.id == last) continue
                 last = top.id
                 if (top.packages.isEmpty() || top.packages.any { it in FOLLOW_SKIP || "launcher" in it }) continue
+                // A call's screen stays on the phone (the car shows the call itself).
+                if (top.activities.any { IN_CALL.containsMatchIn(it) } || top.packages.any { "dialer" in it || "incallui" in it }) continue
                 val pkg = top.packages.first()
                 followUntil = 0
                 apps.execute {
@@ -686,8 +688,12 @@ object CarShellServer {
                 if (task.bounds == null && line.startsWith("    mBounds=")) {
                     BOUNDS.find(line)?.let { m -> task.bounds = m.groupValues.drop(1).joinToString(",") }
                 }
-                ACTIVITY.findAll(line).forEach { task.packages += it.groupValues[1] }
-                COMPONENT.findAll(line).forEach { task.activities += it.groupValues[1] }
+                // Only this task's own activities: the display's summary lines after its tasks ("ResumedActivity:",
+                // "mFocusedApp=") name other tasks' activities, and taking them moved Maps off the car once.
+                RECORD.findAll(line).filter { it.groupValues[3] == task.id }.forEach {
+                    task.packages += it.groupValues[1]
+                    task.activities += it.groupValues[1] + "/" + it.groupValues[2]
+                }
             }
         }
         return found
@@ -832,6 +838,7 @@ object CarShellServer {
         dev.caraalink.BuildConfig.APPLICATION_ID, "com.google.android.googlequicksearchbox", "com.google.android.apps.bard",
         "com.google.android.apps.googleassistant", "com.miui.home", "com.mi.android.globallauncher", "com.android.systemui",
         "com.google.android.apps.nexuslauncher", "com.android.launcher3", "com.sec.android.app.launcher",
+        "com.android.phone", "com.android.server.telecom", "com.google.android.dialer", "com.android.dialer",
     )
     private const val PIP_FILE = "/data/local/tmp/drivedeck_nopip.txt"
     private const val KEEP_DISPLAY_MS = 30_000L
@@ -839,8 +846,8 @@ object CarShellServer {
     private const val WATCH_MS = 2_000L
     private val TASK_ID = Regex("""Task\{\S+ #(\d+) """)
     private val AFFINITY = Regex("""A=\d+:([\w.]+)""")
-    private val ACTIVITY = Regex(""" u\d+ ([\w.]+)/""")
-    private val COMPONENT = Regex(""" u\d+ ([\w.]+/[\w.$]+)""")
+    /** An activity of a task: package, class, task id. */
+    private val RECORD = Regex("""ActivityRecord\{\S+ u\d+ ([\w.]+)/([\w.$]+) t(\d+)""")
     /** In-call screens: Google's and AOSP's phone apps, Samsung's, and other dialers that name it the same way. */
     private val IN_CALL = Regex("""(?i)incallui|InCallActivity""")
     private val BOUNDS = Regex("""Rect\((-?\d+), (-?\d+) - (-?\d+), (-?\d+)\)""")
