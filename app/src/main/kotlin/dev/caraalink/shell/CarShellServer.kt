@@ -427,11 +427,7 @@ object CarShellServer {
         // No floating windows left behind: HyperOS shrinks them to mini windows over whatever comes next.
         val pkg = component.substringBefore('/')
         // Phone-only portrait apps (Uber, DiDi...) would sit in a narrow strip: let them take the car's landscape shape.
-        if (pkg != dev.caraalink.BuildConfig.APPLICATION_ID && landscapeOk.add(pkg)) {
-            // --no-kill: by default this closes the app, which stopped the music when Spotify opened.
-            // Without it the change shows the next time the app starts afresh.
-            run(listOf("am", "compat", "enable", "--no-kill", "OVERRIDE_ANY_ORIENTATION_TO_USER", pkg))
-        }
+        if (pkg != dev.caraalink.BuildConfig.APPLICATION_ID && landscapeOk.add(pkg)) fillCar(pkg)
         tasks(displayId).filter { it.freeform && pkg !in it.packages }.forEach { run(listOf("am", "stack", "remove", it.id)) }
         if (pkg != dev.caraalink.BuildConfig.APPLICATION_ID) noPip(pkg)
         bringOver(displayId, pkg)
@@ -451,6 +447,28 @@ object CarShellServer {
         Thread.sleep(300)
         open(displayId, component, bounds, retry = false, superseded = superseded)
     }
+
+    /**
+     * Phone-only portrait apps (Facebook, Instagram, Uber...) would sit in a narrow strip: let them take the
+     * car's landscape shape. Android reads these overrides when an app's window is made, so a window the app
+     * already has (Facebook and Instagram are nearly always open) stays a strip: close it here so it opens
+     * afresh. Not when the app is playing (Spotify would stop); that one changes the next time it starts.
+     */
+    private fun fillCar(pkg: String) {
+        // --no-kill: by default this closes the whole app, which stopped the music when Spotify opened.
+        for (change in ORIENTATION_OVERRIDES) run(listOf("am", "compat", "enable", "--no-kill", change, pkg))
+        if (playing(pkg)) return
+        val old = tasks(null).filter { pkg in it.packages }
+        if (old.isEmpty()) return
+        old.forEach { run(listOf("am", "stack", "remove", it.id)) }
+        log("$pkg reopened to fill the car screen")
+        Thread.sleep(200)
+    }
+
+    /** Whether [pkg] has a media session playing right now. */
+    private fun playing(pkg: String): Boolean =
+        run(listOf("dumpsys", "media_session")).split(Regex("\n\\s*package=")).drop(1)
+            .any { it.substringBefore('\n').trim() == pkg && "state=PlaybackState {state=3" in it }
 
     /**
      * Google Maps navigating (and other apps) shrink to a floating window when another app opens over them:
@@ -556,12 +574,13 @@ object CarShellServer {
     }
 
     /** The top-level tasks on [displayId], from `dumpsys activity activities`. */
-    private fun tasks(displayId: Int): List<AppTask> {
+    /** The app tasks on [displayId], or on every display when it's null. */
+    private fun tasks(displayId: Int?): List<AppTask> {
         val found = mutableListOf<AppTask>()
         var here = false
         for (line in run(listOf("dumpsys", "activity", "activities")).lineSequence()) {
             if (line.isNotEmpty() && !line[0].isWhitespace()) {
-                here = line.startsWith("Display #$displayId ")
+                here = if (displayId == null) line.startsWith("Display #") else line.startsWith("Display #$displayId ")
                 continue
             }
             if (!here) continue
@@ -699,6 +718,8 @@ object CarShellServer {
     private const val DISPLAY_NAME = "DriveDeck car"
     private const val APPS_DISPLAY_NAME = "DriveDeck apps"
     private const val SPLIT_DISPLAY_NAME = "DriveDeck apps 2"
+    /** Let phone-only portrait apps take the car's shape (Android 14+; unknown ones are simply refused). */
+    private val ORIENTATION_OVERRIDES = listOf("OVERRIDE_ANY_ORIENTATION_TO_USER", "OVERRIDE_ANY_ORIENTATION", "FORCE_RESIZE_APP")
     private const val PIP_FILE = "/data/local/tmp/drivedeck_nopip.txt"
     private const val KEEP_DISPLAY_MS = 30_000L
     private const val XIAOMI_FREEFORM_SCALE = 0.7f
