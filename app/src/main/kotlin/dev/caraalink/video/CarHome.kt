@@ -432,6 +432,7 @@ class CarHome(
             showCard(ui.getString(done), "“$said”", R.drawable.ic_mic, NOTICE_MS / 3)
             main.postDelayed({ refresh() }, 500)
         }
+        val callee = after("llama a", "llamar a", "llamale a", "marca a", "marcale a", "call")
         val destination = after("navega a", "navegar a", "llevame a", "ir a", "vamos a", "como llego a", "navigate to", "take me to")
         val toOpen = after("abre", "abrir", "abreme", "inicia", "open", "pon", "ponme")
         when {
@@ -441,6 +442,7 @@ class CarHome(
                 if (playing) media(NowPlaying.Button.PLAY_PAUSE, R.string.car_voice_paused) else dropNotice()
             Regex("^(reproduce|continua|play|resume|pon (la )?musica)\\b").containsMatchIn(p) ->
                 if (!playing) media(NowPlaying.Button.PLAY_PAUSE, R.string.car_voice_playing) else dropNotice()
+            callee != null && callee.isNotEmpty() -> call(callee, said)
             destination != null && destination.isNotEmpty() -> navigate(destination)
             Regex("\\b(responde|responder|contesta|contestar|reply)\\b").containsMatchIn(p) -> {
                 val n = lastNotice?.takeIf { it.reply != null }
@@ -466,6 +468,81 @@ class CarHome(
                 }
             }
         }
+    }
+
+    /** "Llama a …": the contact by that name, with a few seconds to cancel before it dials. */
+    private fun call(who: String, said: String) {
+        val needed = arrayOf(android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.CALL_PHONE)
+        if (needed.any { context.checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }) {
+            logger.log("voice: asking for contacts and calls")
+            // The question shows on the car screen itself: answer there, then say it again.
+            val host = CarHostActivity.on(display.displayId)
+            if (host != null) host.requestPermissions(needed, 7)
+            showCard(ui.getString(R.string.car_call_permission), "“$said”", R.drawable.ic_mic, NOTICE_MS)
+            return
+        }
+        val found = findContact(who)
+        if (found == null) {
+            showCard(ui.getString(R.string.car_call_not_found, who), "“$said”", R.drawable.ic_mic, NOTICE_MS / 2)
+            return
+        }
+        val (name, number) = found
+        logger.log("voice: calling a contact")
+        val dial = Runnable {
+            dropNotice()
+            runCatching {
+                // On the phone's screen: the car shows the call itself, over Bluetooth.
+                val onPhone = android.app.ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle()
+                context.startActivity(Intent(Intent.ACTION_CALL, android.net.Uri.fromParts("tel", number, null))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), onPhone)
+            }.onFailure { logger.log("voice: call failed: $it") }
+        }
+        showCard(
+            ui.getString(R.string.car_call_calling, name), number, R.drawable.ic_mic, CALL_DELAY_MS + 1_000,
+            actions = listOf(
+                ui.getString(R.string.car_call_cancel) to { main.removeCallbacks(dial); dropNotice() },
+                ui.getString(R.string.car_call_now) to { main.removeCallbacks(dial); dial.run() },
+            ),
+        )
+        main.postDelayed(dial, CALL_DELAY_MS)
+    }
+
+    /** The best match for [spoken] among the phone's contacts with a number: (name, number). */
+    private fun findContact(spoken: String): Pair<String, String>? {
+        // "Llama a mi amor": the contact is "Amor".
+        val want = plain(spoken).removePrefix("mi ").removePrefix("mis ").trim()
+        val rows = mutableListOf<Triple<String, String, Boolean>>()
+        runCatching {
+            context.contentResolver.query(
+                android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(
+                    android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER,
+                    android.provider.ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY,
+                ),
+                null, null, null,
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val name = c.getString(0) ?: continue
+                    val number = c.getString(1) ?: continue
+                    rows += Triple(name, number, c.getInt(2) != 0)
+                }
+            }
+        }.onFailure { logger.log("voice: contacts unreadable: $it") }
+        // Exact name first, then a name that starts with it, then one with it as a whole word, then anywhere.
+        fun score(name: String): Int {
+            val n = plain(name).replace(Regex("[^\\p{L}\\p{N} ]"), "").trim()
+            return when {
+                n == want -> 4
+                n.startsWith("$want ") || n.startsWith(want) -> 3
+                n.split(' ').contains(want) -> 2
+                want.length >= 3 && n.contains(want) -> 1
+                else -> 0
+            }
+        }
+        return rows.map { it to score(it.first) }.filter { it.second > 0 }
+            .sortedWith(compareByDescending<Pair<Triple<String, String, Boolean>, Int>> { it.second }.thenByDescending { it.first.third })
+            .firstOrNull()?.first?.let { it.first to it.second }
     }
 
     /** Navigation in Maps (or Waze), on the car. */
@@ -1135,6 +1212,7 @@ class CarHome(
         const val KEY_DEL = "\u0000del"
         const val NOTICE_MS = 10_000L
         const val GEMINI = "com.google.android.apps.bard"
+        const val CALL_DELAY_MS = 4_000L
         const val NOTICE_WIDTH = 560
         val CARD = Color.parseColor("#F21B2230")
         val TEXT = Color.parseColor("#F1F5F9")

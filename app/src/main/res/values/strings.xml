@@ -215,6 +215,11 @@
     <string name="car_reply_send">Send</string>
     <string name="car_reply_sent">Sent</string>
     <string name="car_reply_failed">Couldn’t send</string>
+    <string name="car_call_permission">Allow contacts and calls on screen, then say it again</string>
+    <string name="car_call_not_found">Couldn’t find %1$s in your contacts</string>
+    <string name="car_call_calling">Calling %1$s…</string>
+    <string name="car_call_cancel">Cancel</string>
+    <string name="car_call_now">Call</string>
     <string name="car_all_apps">All apps</string>
     <string name="car_music_no_access">Tap to see your music</string>
     <string name="car_music_no_access_hint">On the phone, allow DriveDeck notification access</string>
