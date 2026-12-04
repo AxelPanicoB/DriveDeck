@@ -96,14 +96,15 @@ private fun devOptionsOn(context: Context): Boolean =
 private fun batteryFree(context: Context): Boolean =
     context.getSystemService(android.os.PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) != false
 
-/** DriveDeck's steps, 1..6, or 7 when all are done. A running helper proves the ones before it. */
+/** DriveDeck's steps, 1..7, or 8 when all are done. A running helper proves the ones before it. */
 private fun driveDeckStep(context: Context, helperRunning: Boolean): Int = when {
     !permissionsGranted(context) -> 1
     !batteryFree(context) && !AppSettings.batterySkipped(context) -> 2
-    helperRunning -> if (AppSettings.carConnectedOnce(context)) 7 else 6
-    !devOptionsOn(context) -> 3
-    !dev.caraalink.shell.CarShell.isPaired(context) -> 4
-    else -> 5
+    !dev.caraalink.service.NowPlaying.hasAccess(context) && !AppSettings.musicSkipped(context) -> 3
+    helperRunning -> if (AppSettings.carConnectedOnce(context)) 8 else 7
+    !devOptionsOn(context) -> 4
+    !dev.caraalink.shell.CarShell.isPaired(context) -> 5
+    else -> 6
 }
 
 @Composable
@@ -142,7 +143,7 @@ private fun DriveDeckSetup(onDone: () -> Unit, onUseAa: () -> Unit) {
             while (true) {
                 val running = withContext(Dispatchers.IO) { dev.caraalink.shell.CarShell.isRunning(context) }
                 step = driveDeckStep(context, running)
-                if (step == 7) {
+                if (step == 8) {
                     AppSettings.setSetupComplete(context, true)
                     onDone()
                     return@repeatOnLifecycle
@@ -201,15 +202,30 @@ private fun DriveDeckSetup(onDone: () -> Unit, onUseAa: () -> Unit) {
                         }) { Text(stringResource(R.string.dd_setup_skip)) }
                     }
                 }
-                StepCard(3, step, R.string.dd_setup_dev_title, R.string.dd_setup_dev_body) {
+                StepCard(3, step, R.string.dd_setup_music_title, R.string.dd_setup_music_body) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        GlowButton(stringResource(R.string.dd_setup_music_button), {
+                            val me = dev.caraalink.service.NowPlaying.component(context)
+                            val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                                .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, me.flattenToString())
+                            runCatching { context.startActivity(detail) }
+                                .onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }
+                        })
+                        TextButton(onClick = {
+                            AppSettings.setMusicSkipped(context)
+                            step = driveDeckStep(context, helperRunning = false)
+                        }) { Text(stringResource(R.string.dd_setup_skip)) }
+                    }
+                }
+                StepCard(4, step, R.string.dd_setup_dev_title, R.string.dd_setup_dev_body) {
                     GlowButton(stringResource(R.string.dd_setup_dev_button), {
                         runCatching { context.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) }
                     })
                 }
-                StepCard(4, step, R.string.dd_setup_pair_title, R.string.dd_setup_pair_body) {
+                StepCard(5, step, R.string.dd_setup_pair_title, R.string.dd_setup_pair_body) {
                     GlowButton(stringResource(R.string.dd_setup_pair_button), { dev.caraalink.shell.CarShellPairing.begin(context) })
                 }
-                StepCard(5, step, R.string.dd_setup_start_title, R.string.dd_setup_start_body) {
+                StepCard(6, step, R.string.dd_setup_start_title, R.string.dd_setup_start_body) {
                     Column {
                         GlowButton(stringResource(if (starting) R.string.settings_car_apps_starting else R.string.settings_car_apps_start), startHelper)
                         startError?.let {
@@ -219,7 +235,7 @@ private fun DriveDeckSetup(onDone: () -> Unit, onUseAa: () -> Unit) {
                         }
                     }
                 }
-                StepCard(6, step, R.string.dd_setup_car_title, R.string.dd_setup_car_body, action = null)
+                StepCard(7, step, R.string.dd_setup_car_title, R.string.dd_setup_car_body, action = null)
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         TextButton(onClick = onUseAa) { Text(stringResource(R.string.dd_setup_use_aa)) }

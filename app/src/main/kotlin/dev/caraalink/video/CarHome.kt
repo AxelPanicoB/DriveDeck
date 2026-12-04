@@ -415,21 +415,104 @@ class CarHome(
         page.addView(head)
         hint = label(ui.getString(R.string.car_rail_hint), 14f, MUTED).apply { gravity = Gravity.START }
         page.addView(hint)
-        val perRow = 8
         val grid = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL }
-        all.chunked(perRow).forEach { chunk ->
-            val row = LinearLayout(ui).apply { orientation = LinearLayout.HORIZONTAL }
-            chunk.forEach { app -> row.addView(drawerTile(app), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)) }
-            repeat(perRow - chunk.size) { row.addView(View(ui), LinearLayout.LayoutParams(0, 1, 1f)) }
-            grid.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14) })
+        val scroll = ScrollView(ui).apply { addView(grid) }
+        val most = CarApps.mostUsed(context, all, PER_ROW)
+        query.setLength(0)
+        fun show() {
+            grid.removeAllViews()
+            val q = plain(query.toString())
+            if (q.isEmpty()) {
+                if (most.isNotEmpty()) {
+                    grid.addView(section(ui.getString(R.string.car_most_used)))
+                    addRows(grid, most)
+                    grid.addView(section(ui.getString(R.string.car_all_apps)))
+                }
+                addRows(grid, all)
+            } else {
+                val found = all.filter { plain(it.label).startsWith(q) } +
+                    all.filter { !plain(it.label).startsWith(q) && q in plain(it.label) }
+                if (found.isEmpty()) grid.addView(label(ui.getString(R.string.car_search_none), 16f, MUTED).apply { setPadding(0, dp(24), 0, 0) })
+                addRows(grid, found)
+            }
+            scroll.scrollTo(0, 0)
         }
-        page.addView(ScrollView(ui).apply { addView(grid) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val searchText = label("", 18f, TEXT).apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }
+        fun showQuery() {
+            searchText.text = if (query.isEmpty()) ui.getString(R.string.car_search_hint) else query.toString()
+            searchText.setTextColor(if (query.isEmpty()) MUTED else TEXT)
+        }
+        showQuery()
+        val keys = keyboard { key ->
+            when (key) {
+                KEY_DEL -> if (query.isNotEmpty()) query.setLength(query.length - 1)
+                else -> query.append(key)
+            }
+            showQuery()
+            show()
+        }.apply { visibility = View.GONE }
+        val bar = LinearLayout(ui).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = round(CARD, 14)
+            setPadding(dp(16), 0, dp(16), 0)
+            isClickable = true
+            setOnClickListener { keys.visibility = if (keys.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+        }
+        bar.addView(ImageView(ui).apply { setImageResource(android.R.drawable.ic_menu_search); setColorFilter(MUTED) }, square(28))
+        bar.addView(searchText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { leftMargin = dp(10) })
+        page.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(8) })
+        page.addView(keys)
+        show()
+        page.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         page.isClickable = true
         onAppsTouch(false)
         root.addView(page, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         drawer = page
     }
+
+    private val query = StringBuilder()
+
+    private fun addRows(grid: LinearLayout, apps: List<CarApp>) {
+        apps.chunked(PER_ROW).forEach { chunk ->
+            val row = LinearLayout(ui).apply { orientation = LinearLayout.HORIZONTAL }
+            chunk.forEach { app -> row.addView(drawerTile(app), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)) }
+            repeat(PER_ROW - chunk.size) { row.addView(View(ui), LinearLayout.LayoutParams(0, 1, 1f)) }
+            grid.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14) })
+        }
+    }
+
+    private fun section(text: String) = label(text, 15f, MUTED, bold = true).apply {
+        gravity = Gravity.START
+        setPadding(0, dp(16), 0, 0)
+    }
+
+    /** Lowercase without accents, so "camara" finds "Cámara". */
+    private fun plain(text: String) = java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "").trim()
+
+    /** A letters-only keyboard of our own: the car screen has no phone keyboard to type with. */
+    private fun keyboard(onKey: (String) -> Unit) = LinearLayout(ui).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, dp(6), 0, 0)
+        listOf("QWERTYUIOP", "ASDFGHJKLÑ", "ZXCVBNM").forEachIndexed { i, letters ->
+            val row = LinearLayout(ui).apply { orientation = LinearLayout.HORIZONTAL }
+            letters.forEach { c -> row.addView(key(c.toString()) { onKey(c.lowercase()) }, keyParams(1f)) }
+            if (i == 2) {
+                row.addView(key("␣") { onKey(" ") }, keyParams(1.5f))
+                row.addView(key("⌫") { onKey(KEY_DEL) }, keyParams(1.5f))
+            }
+            addView(row)
+        }
+    }
+
+    private fun key(text: String, onClick: () -> Unit) = label(text, 18f, TEXT, bold = true).apply {
+        background = round(CARD, 10)
+        isClickable = true
+        setOnClickListener { onClick() }
+    }
+
+    private fun keyParams(weight: Float) = LinearLayout.LayoutParams(0, dp(44), weight).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }
 
     private fun closeDrawer() {
         drawer?.let {
@@ -467,6 +550,7 @@ class CarHome(
             val forSplit = pickingSplit
             logger.log("drawer${if (forSplit) " (split)" else ""}: ${app.packageName}")
             closeDrawer()
+            CarApps.noteOpened(context, app.packageName)
             if (forSplit) onOpenSplit(app) else onOpenApp(app)
         }
     }
@@ -476,6 +560,11 @@ class CarHome(
     private fun onLocation(fix: Location) {
         lastFix = SystemClock.elapsedRealtime()
         speed.text = if (fix.hasSpeed()) "${(fix.speed * 3.6f).roundToInt()} km/h" else "-- km/h"
+    }
+
+    private fun openCounted(app: CarApp) {
+        CarApps.noteOpened(context, app.packageName)
+        onOpenApp(app)
     }
 
     private fun openMusicApp() {
@@ -491,7 +580,7 @@ class CarHome(
             ?: return logger.log("music card: nothing playing, no app to open")
         val app = CarApps.forPackage(context, pkg) ?: return logger.log("music card: $pkg has no screen to open")
         logger.log("music card: open $pkg")
-        onOpenApp(app)
+        openCounted(app)
     }
 
     private fun refresh() {
@@ -556,7 +645,7 @@ class CarHome(
                     isClickable = true
                     setOnClickListener {
                         logger.log("rail: ${app.packageName}")
-                        onOpenApp(app)
+                        openCounted(app)
                     }
                 }, square(56).apply { topMargin = dp(8) })
             }
@@ -627,6 +716,9 @@ class CarHome(
         const val TICK_MS = 2_000L
         const val STALE_MS = 5_000L
         val BG = Color.parseColor("#FF0B0F16")
+        const val PER_ROW = 8
+        const val KEY_DEL = "\u0000del"
+        const val KEY_CLEAR = "\u0000clear"
         val CARD = Color.parseColor("#F21B2230")
         val TEXT = Color.parseColor("#F1F5F9")
         val MUTED = Color.parseColor("#A9B4C2")

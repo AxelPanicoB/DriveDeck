@@ -33,7 +33,7 @@ object NowPlaying {
 
     enum class Button { PREVIOUS, PLAY_PAUSE, NEXT }
 
-    private fun component(context: Context) = ComponentName(context, NowPlayingListener::class.java)
+    fun component(context: Context) = ComponentName(context, NowPlayingListener::class.java)
 
     /** Whether the driver granted notification access (Settings → Notification access → DriveDeck). */
     fun hasAccess(context: Context): Boolean {

@@ -69,6 +69,26 @@ object CarApps {
 
     fun setSplitRatio(context: Context, ratio: Float) = prefs(context).edit().putFloat("split_ratio", ratio).apply()
 
+    // --- how often each app was opened on the car, for the drawer's "most used" row ---
+
+    private fun uses(context: Context): Map<String, Int> =
+        prefs(context).getString("uses", "").orEmpty().split(',').mapNotNull { e ->
+            val (pkg, n) = e.split('=').takeIf { it.size == 2 } ?: return@mapNotNull null
+            n.toIntOrNull()?.let { pkg to it }
+        }.toMap()
+
+    fun noteOpened(context: Context, pkg: String) {
+        val now = uses(context).toMutableMap()
+        now[pkg] = (now[pkg] ?: 0) + 1
+        prefs(context).edit().putString("uses", now.entries.joinToString(",") { "${it.key}=${it.value}" }).apply()
+    }
+
+    /** The [count] apps of [all] opened most on the car, most first. */
+    fun mostUsed(context: Context, all: List<CarApp>, count: Int): List<CarApp> {
+        val n = uses(context)
+        return all.filter { (n[it.packageName] ?: 0) > 0 }.sortedByDescending { n[it.packageName] }.take(count)
+    }
+
     /** The rail's apps as the driver arranged them, or null while they haven't. */
     private fun picked(context: Context): List<String>? =
         prefs(context).getString("rail", null)?.split(',')?.filter { it.isNotEmpty() }

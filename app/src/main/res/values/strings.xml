@@ -182,6 +182,9 @@
     <string name="settings_weather">Weather</string>
     <string name="settings_weather_body">From Open-Meteo, using your approximate location (about 1 km)</string>
     <string name="dash_aa_short">Android Auto</string>
+    <string name="car_most_used">Most used</string>
+    <string name="car_search_hint">Search apps</string>
+    <string name="car_search_none">No app by that name</string>
     <string name="car_all_apps">All apps</string>
     <string name="car_music_no_access">Tap to see your music</string>
     <string name="car_music_no_access_hint">On the phone, allow DriveDeck notification access</string>
@@ -211,6 +214,9 @@
     <string name="dd_setup_battery_title">Remove battery restrictions</string>
     <string name="dd_setup_battery_body">So Android does not cut the link to the car when the phone screen turns off.</string>
     <string name="dd_setup_battery_button">Remove restrictions</string>
+    <string name="dd_setup_music_title">Show your music on the car</string>
+    <string name="dd_setup_music_body">To see the song from Spotify, YouTube Music and others on the car screen, turn DriveDeck on in notification access. If it says \"Restricted setting\", go to Settings → Apps → DriveDeck → ⋮ → Allow restricted settings, then try again.</string>
+    <string name="dd_setup_music_button">Allow access</string>
     <string name="dd_setup_skip">Skip</string>
     <string name="dd_setup_dev_title">Turn on Developer options</string>
     <string name="dd_setup_dev_body">Tap the button and find Build number (Xiaomi: OS version; Samsung: Software information → Build number). Tap it 7 times until it says you are a developer.</string>

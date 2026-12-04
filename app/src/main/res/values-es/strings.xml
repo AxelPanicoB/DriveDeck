@@ -162,6 +162,9 @@
     <string name="settings_weather">Clima</string>
     <string name="settings_weather_body">De Open-Meteo, con tu ubicación aproximada (como 1 km)</string>
     <string name="dash_aa_short">Android Auto</string>
+    <string name="car_most_used">Las que más usas</string>
+    <string name="car_search_hint">Buscar app</string>
+    <string name="car_search_none">Ninguna app con ese nombre</string>
     <string name="car_all_apps">Todas las apps</string>
     <string name="car_music_no_access">Toca para ver tu música</string>
     <string name="car_music_no_access_hint">En el celular, permite el acceso a notificaciones de DriveDeck</string>
@@ -191,6 +194,9 @@
     <string name="dd_setup_battery_title">Quita las restricciones de batería</string>
     <string name="dd_setup_battery_body">Así Android no corta la conexión con el carro cuando apagas la pantalla del celular.</string>
     <string name="dd_setup_battery_button">Quitar restricciones</string>
+    <string name="dd_setup_music_title">Muestra tu música en el carro</string>
+    <string name="dd_setup_music_body">Para ver la canción de Spotify, YouTube Music y otras en la pantalla del carro, activa DriveDeck en el acceso a notificaciones. Si dice \"Ajuste restringido\", ve a Ajustes → Apps → DriveDeck → ⋮ → Permitir ajustes restringidos, y vuelve a intentarlo.</string>
+    <string name="dd_setup_music_button">Permitir acceso</string>
     <string name="dd_setup_skip">Omitir</string>
     <string name="dd_setup_dev_title">Activa las Opciones de desarrollador</string>
     <string name="dd_setup_dev_body">Toca el botón y busca Número de compilación (en Xiaomi: Versión del SO; en Samsung: Información de software → Número de compilación). Tócalo 7 veces seguidas hasta que diga que ya eres desarrollador.</string>

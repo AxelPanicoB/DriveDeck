@@ -27,6 +27,8 @@ object AppSettings {
     fun setDevModeConfirmed(context: Context, value: Boolean) = prefs(context).edit().putBoolean("dev_mode_confirmed", value).apply()
     fun batterySkipped(context: Context): Boolean = prefs(context).getBoolean("battery_skipped", false)
     fun setBatterySkipped(context: Context) = prefs(context).edit().putBoolean("battery_skipped", true).apply()
+    fun musicSkipped(context: Context): Boolean = prefs(context).getBoolean("music_skipped", false)
+    fun setMusicSkipped(context: Context) = prefs(context).edit().putBoolean("music_skipped", true).apply()
     fun carConnectedOnce(context: Context): Boolean = prefs(context).getBoolean("car_connected_once", false)
     fun setCarConnectedOnce(context: Context) = prefs(context).edit().putBoolean("car_connected_once", true).apply()
 
