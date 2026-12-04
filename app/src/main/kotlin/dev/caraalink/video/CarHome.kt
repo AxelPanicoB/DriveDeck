@@ -209,6 +209,7 @@ class CarHome(
         layoutPanes()
         bottomButton.text = if (app) "⌂" else "▦"
         dev.caraalink.service.CarNotices.listener = { n -> main.post { onNotice(n) } }
+        dev.caraalink.service.CarNotices.wake(context)
         if (!running) {
             running = true
             main.removeCallbacks(tick)
@@ -233,6 +234,8 @@ class CarHome(
         dev.caraalink.service.CarNotices.listener = null
         tts?.shutdown()
         tts = null
+        recognizer?.destroy()
+        recognizer = null
     }
 
     // --- notices from the phone ---
@@ -312,17 +315,8 @@ class CarHome(
         }
         card.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
 
-        // Over the apps area, at its top and centred: the map stays in sight below it.
-        val pane = apps.layoutParams as FrameLayout.LayoutParams
-        val w = minOf(dp(NOTICE_WIDTH), pane.width - dp(24))
-        val left = pane.leftMargin + (pane.width - w) / 2
-        root.addView(card, FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = left; topMargin = dp(12) })
-        nightShade.bringToFront()
-        notice = card
-        card.post {
-            if (notice === card) onTouchHole(Rect(card.left, card.top, card.right, card.bottom))
-        }
-        main.postDelayed(dropNoticeLater, if (ask) NOTICE_MS * 2 else NOTICE_MS)
+        if (!ask) lastNotice = n
+        placeCard(card, if (ask) NOTICE_MS * 2 else NOTICE_MS)
     }
 
     private fun dropNotice() {
@@ -370,6 +364,156 @@ class CarHome(
             nightShade.visibility = want
             logger.log(if (night) "night: screen dimmed" else "night: screen back to full")
         }
+    }
+
+    // --- voice commands ---
+
+    private var recognizer: android.speech.SpeechRecognizer? = null
+    private var lastNotice: dev.caraalink.service.CarNotices.Notice? = null
+
+    /**
+     * The mic on the rail: says what to do ("abre Spotify", "navega a casa", "siguiente canción", "lee el mensaje")
+     * and it happens on the car. Long press, or a phone without speech recognition: Gemini instead.
+     */
+    private fun listen() {
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(context)) return openAssistant()
+        logger.log("voice: listening")
+        val r = recognizer ?: android.speech.SpeechRecognizer.createSpeechRecognizer(context).also { recognizer = it }
+        showCard(ui.getString(R.string.car_voice_listening), ui.getString(R.string.car_voice_examples), R.drawable.ic_mic)
+        r.setRecognitionListener(object : android.speech.RecognitionListener {
+            override fun onReadyForSpeech(params: android.os.Bundle?) = Unit
+            override fun onBeginningOfSpeech() = Unit
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+            override fun onEndOfSpeech() = Unit
+            override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
+            override fun onPartialResults(partial: android.os.Bundle?) {
+                heard(partial)?.let { cardText?.text = "“$it”" }
+            }
+            override fun onResults(results: android.os.Bundle?) {
+                val said = heard(results)
+                if (said == null) showCard(ui.getString(R.string.car_voice_missed), ui.getString(R.string.car_voice_examples), R.drawable.ic_mic, NOTICE_MS / 2)
+                else command(said)
+            }
+            override fun onError(error: Int) {
+                logger.log("voice: error $error")
+                showCard(ui.getString(R.string.car_voice_missed), ui.getString(R.string.car_voice_examples), R.drawable.ic_mic, NOTICE_MS / 2)
+            }
+        })
+        runCatching {
+            r.startListening(Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, java.util.Locale.getDefault().toLanguageTag()))
+        }.onFailure {
+            logger.log("voice: can't listen ($it), Gemini instead")
+            dropNotice()
+            openAssistant()
+        }
+    }
+
+    private fun heard(bundle: android.os.Bundle?) =
+        bundle?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.takeIf { it.isNotBlank() }
+
+    /** Does what was said. */
+    private fun command(said: String) {
+        val p = plain(said)
+        logger.log("voice: \"$said\"")
+        fun after(vararg starts: String) = starts.firstOrNull { p.startsWith("$it ") }?.let { p.removePrefix("$it ").trim() }
+        val playing = runCatching { NowPlaying.current(context)?.playing }.getOrNull() == true
+        fun media(button: NowPlaying.Button, done: Int) {
+            NowPlaying.press(context, button)
+            showCard(ui.getString(done), "“$said”", R.drawable.ic_mic, NOTICE_MS / 3)
+            main.postDelayed({ refresh() }, 500)
+        }
+        val destination = after("navega a", "navegar a", "llevame a", "ir a", "vamos a", "como llego a", "navigate to", "take me to")
+        val toOpen = after("abre", "abrir", "abreme", "inicia", "open", "pon", "ponme")
+        when {
+            Regex("\\b(siguiente|salta|next|skip)\\b").containsMatchIn(p) -> media(NowPlaying.Button.NEXT, R.string.car_voice_next)
+            Regex("\\b(anterior|previous|regresa la cancion)\\b").containsMatchIn(p) -> media(NowPlaying.Button.PREVIOUS, R.string.car_voice_previous)
+            Regex("\\b(pausa|pausar|deten|detener|para la musica|pause|stop)\\b").containsMatchIn(p) ->
+                if (playing) media(NowPlaying.Button.PLAY_PAUSE, R.string.car_voice_paused) else dropNotice()
+            Regex("^(reproduce|continua|play|resume|pon (la )?musica)\\b").containsMatchIn(p) ->
+                if (!playing) media(NowPlaying.Button.PLAY_PAUSE, R.string.car_voice_playing) else dropNotice()
+            destination != null && destination.isNotEmpty() -> navigate(destination)
+            Regex("\\b(lee|leer|leeme|read)\\b").containsMatchIn(p) -> {
+                val n = lastNotice
+                if (n != null) { dropNotice(); readAloud(n) }
+                else showCard(ui.getString(R.string.car_voice_no_message), "“$said”", R.drawable.ic_mic, NOTICE_MS / 2)
+            }
+            else -> {
+                val name = toOpen ?: p
+                val all = CarApps.loadAll(context)
+                val app = all.firstOrNull { plain(it.label) == name } ?: all.firstOrNull { plain(it.label).startsWith(name) }
+                    ?: all.firstOrNull { name.length >= 3 && plain(it.label).contains(name) }
+                    ?: all.firstOrNull { plain(it.label).length >= 3 && name.contains(plain(it.label)) }
+                if (app != null) {
+                    showCard(ui.getString(R.string.car_voice_opening, app.label), "“$said”", R.drawable.ic_mic, NOTICE_MS / 3)
+                    openCounted(app)
+                } else {
+                    showCard(ui.getString(R.string.car_voice_unknown), "“$said” · " + ui.getString(R.string.car_voice_gemini_hint), R.drawable.ic_mic, NOTICE_MS)
+                }
+            }
+        }
+    }
+
+    /** Navigation in Maps (or Waze), on the car. */
+    private fun navigate(place: String) {
+        val maps = CarApps.mapApp(context) ?: return showCard(ui.getString(R.string.car_voice_unknown), place, R.drawable.ic_mic, NOTICE_MS / 2)
+        showCard(ui.getString(R.string.car_voice_navigating, place), maps.label, R.drawable.ic_mic, NOTICE_MS / 3)
+        openCounted(maps)
+        val uri = if (maps.packageName == "com.waze") "https://waze.com/ul?q=${android.net.Uri.encode(place)}&navigate=yes"
+            else "google.navigation:q=${android.net.Uri.encode(place)}"
+        // Maps is already on the car: the request goes to it there (and if it opens on the phone, the helper brings it over).
+        main.postDelayed({
+            onAssistant()
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri)).setPackage(maps.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.onFailure { logger.log("voice: navigation failed: $it") }
+        }, 600)
+    }
+
+    private var cardText: TextView? = null
+
+    /** A short card where notices go: what the voice heard and did. */
+    private fun showCard(title: String, text: String, icon: Int, ms: Long = NOTICE_MS) {
+        dropNotice()
+        val card = LinearLayout(ui).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = round(0xF2202938.toInt(), 18)
+            setPadding(dp(18), dp(14), dp(14), dp(14))
+            isClickable = true
+            elevation = dp(8).toFloat()
+        }
+        card.addView(ImageView(ui).apply {
+            setImageResource(icon)
+            setColorFilter(ACCENT)
+        }, square(32))
+        val words = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(8), 0) }
+        words.addView(oneLine(label(title, 17f, TEXT, bold = true).apply { gravity = Gravity.START }))
+        cardText = label(text, 14f, MUTED).apply { gravity = Gravity.START; maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+        words.addView(cardText)
+        card.addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        card.addView(roundButton("✕", CARD, TEXT, 18f) {
+            recognizer?.cancel()
+            dropNotice()
+        }, square(44))
+        placeCard(card, ms)
+    }
+
+    /** Over the apps area, at its top and centred: the map stays in sight below it. Its touches are ours. */
+    private fun placeCard(card: View, ms: Long) {
+        val pane = apps.layoutParams as FrameLayout.LayoutParams
+        val w = minOf(dp(NOTICE_WIDTH), pane.width - dp(24))
+        val left = pane.leftMargin + (pane.width - w) / 2
+        root.addView(card, FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = left; topMargin = dp(12) })
+        nightShade.bringToFront()
+        notice = card
+        card.post {
+            if (notice === card) onTouchHole(Rect(card.left, card.top, card.right, card.bottom))
+        }
+        main.postDelayed(dropNoticeLater, ms)
     }
 
     // --- voice assistant ---
@@ -469,7 +613,9 @@ class CarHome(
         shortcuts.addOnLayoutChangeListener { v, _, top, _, bottom, _, oldTop, _, oldBottom ->
             if (bottom - top != oldBottom - oldTop) v.post { fitShortcuts() }
         }
-        rail.addView(iconButton(R.drawable.ic_mic) { openAssistant() }, square(56).apply { bottomMargin = dp(10) })
+        rail.addView(iconButton(R.drawable.ic_mic) { listen() }.apply {
+            setOnLongClickListener { openAssistant(); true }
+        }, square(56).apply { bottomMargin = dp(10) })
         splitButton = iconButton(R.drawable.ic_split) {
             if (splitOn) {
                 closeSplit()

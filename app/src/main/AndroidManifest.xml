@@ -43,6 +43,10 @@
     <!-- Package visibility (API 30+): needed to launch Android Auto for the
          one-click head-unit-server start. -->
     <queries>
+        <!-- Voice commands on the car: the phone's speech recognizer. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
         <package android:name="com.google.android.projection.gearhead" />
         <!-- Car apps mode: the phone apps it can offer on the car screen. -->
         <intent>

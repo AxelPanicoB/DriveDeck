@@ -18,6 +18,9 @@ import android.view.KeyEvent
  * them ([CarNotices]); nothing is kept or sent anywhere.
  */
 class NowPlayingListener : NotificationListenerService() {
+    override fun onListenerConnected() { CarNotices.connected = true }
+    override fun onListenerDisconnected() { CarNotices.connected = false }
+
     override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification, rankingMap: RankingMap?) {
         val listener = CarNotices.listener ?: return
         runCatching { CarNotices.from(this, sbn, rankingMap) }.getOrNull()?.let(listener)
@@ -29,6 +32,14 @@ object CarNotices {
     data class Notice(val key: String, val packageName: String, val app: String, val title: String, val text: String)
 
     @Volatile var listener: ((Notice) -> Unit)? = null
+    /** Android binds the listener on its own, but after an update HyperOS sometimes doesn't: see [wake]. */
+    @Volatile var connected = false
+
+    /** Asks Android to connect the listener again when it has access but isn't connected (no notices came). */
+    fun wake(context: Context) {
+        if (connected || !NowPlaying.hasAccess(context)) return
+        runCatching { NotificationListenerService.requestRebind(NowPlaying.component(context)) }
+    }
     private val lastText = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /** Kinds that aren't news for the driver: calls (the car shows those), music, maps, downloads... */
