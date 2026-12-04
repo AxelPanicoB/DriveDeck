@@ -35,15 +35,23 @@ object UpdateChecker {
     private const val REPO = "DriveDeck"
     private const val CHANNEL_ID = "app_updates"
     private const val NOTIFICATION_ID = 4
+    const val EXTRA_FROM_NOTIFICATION = "dev.caraalink.UPDATE_FROM_NOTIFICATION"
 
     /** [apkUrl] is null if the release has no `.apk` asset attached (nothing to auto-download). */
     private data class UpdateInfo(val title: String, val htmlUrl: String, val apkUrl: String?)
 
     private fun logger(context: Context) = DiagnosticLogger(context, "update-checker")
 
-    /** Called from MainActivity.onCreate() -- silent unless something newer actually exists. */
-    fun checkIfDue(context: Context) {
+    private const val AUTO_EVERY_MS = 2 * 60 * 60 * 1000L
+    private var lastAuto = 0L
+
+    /** Called from MainActivity.onResume() -- at most every 2 h, silent unless something newer actually exists. */
+    fun checkIfDue(context: Context, fromNotification: Boolean = false) {
+        if (fromNotification) return checkNow(context, manual = false)
         if (!AppSettings.updateAutoCheck(context)) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (lastAuto != 0L && now - lastAuto < AUTO_EVERY_MS) return
+        lastAuto = now
         checkNow(context, manual = false)
     }
 
@@ -73,8 +81,19 @@ object UpdateChecker {
         val body = get("https://api.github.com/repos/$OWNER/$REPO/releases/latest") ?: return null
         val json = JSONObject(body)
         val tag = json.getString("tag_name").removePrefix("v")
-        if (tag == BuildConfig.VERSION_NAME) return null
+        if (!isNewer(tag, BuildConfig.VERSION_NAME)) return null
         return UpdateInfo("Actualización disponible: v$tag", json.getString("html_url"), apkAssetUrl(json))
+    }
+
+    /** "2.1.10" > "2.1.9"; a test build newer than the latest release isn't offered a downgrade. */
+    internal fun isNewer(tag: String, current: String): Boolean {
+        val a = tag.split('.', '-').map { it.toIntOrNull() ?: 0 }
+        val b = current.split('.', '-').map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val d = a.getOrElse(i) { 0 } - b.getOrElse(i) { 0 }
+            if (d != 0) return d > 0
+        }
+        return false
     }
 
     /** First `.apk` asset's direct download URL, or null if the release has none attached. */
@@ -239,10 +258,11 @@ object UpdateChecker {
             )
         }
         // Tapping the notification re-opens the app rather than a browser --
-        // MainActivity.onCreate() runs checkIfDue() again, which re-shows the
+        // MainActivity.onResume() runs checkIfDue() again, which re-shows the
         // download dialog since the same newer version is still out there.
         val intent = Intent(context, context.javaClass).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val pendingIntent = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
+            .putExtra(EXTRA_FROM_NOTIFICATION, true)
+        val pendingIntent = PendingIntent.getActivity(context, NOTIFICATION_ID, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(dev.caraalink.R.drawable.ic_stat_bridge)
             .setContentTitle(info.title)

@@ -261,6 +261,7 @@
     <string name="dd_setup_pair_button">Pair</string>
     <string name="dd_setup_start_title">Turn on the helper</string>
     <string name="dd_setup_start_body">The helper puts your apps on the car screen. After a phone restart it turns on by itself once there is Wi-Fi.</string>
+    <string name="dd_setup_start_android11">Android 11: also turn on USB debugging in Developer options. When you tap the button, if the phone asks \"Allow USB debugging?\", tick \"Always allow\" and tap Allow: that lets DriveDeck bring the helper back at the car, without Wi-Fi.</string>
     <string name="dd_setup_start_hint">Check that Wireless debugging is still on and you are on a Wi-Fi network, then try again.</string>
     <string name="dd_setup_car_title">Connect your car</string>
     <string name="dd_setup_car_body">Plug the phone into the car with the USB cable. If it asks which app to open, choose DriveDeck and Always. In a few seconds the map shows on the car screen.</string>

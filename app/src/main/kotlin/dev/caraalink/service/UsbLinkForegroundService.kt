@@ -113,6 +113,8 @@ class UsbLinkForegroundService : Service() {
     private val detachReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             Log.i(TAG, "USB_ACCESSORY_DETACHED -- stopping in 30s unless reattached")
+            // Android 11: unplugging restarts debugging too; have the helper ready for the next time.
+            dev.caraalink.shell.CarShell.reviveLocal(applicationContext, delayMs = 5_000)
             detachStopRunnable?.let { handler.removeCallbacks(it) }
             val runnable = Runnable {
                 Log.i(TAG, "detachStopRunnable: still unplugged after 30s, stopping")
@@ -242,9 +244,14 @@ class UsbLinkForegroundService : Service() {
         val app = applicationContext
         if (!AppSettings.carApps(app) || !dev.caraalink.shell.CarShell.isPaired(app)) return
         Thread({
-            if (dev.caraalink.shell.CarShell.isRunning(app)) return@Thread
+            val shell = dev.caraalink.shell.CarShell
+            // Android 11 restarts debugging a moment after the car appears: look once it has.
+            if (shell.needsLocal) Thread.sleep(3_000)
+            if (shell.isRunning(app)) return@Thread
             Log.i(TAG, "helper not running at the car: trying to start it")
-            if (dev.caraalink.shell.CarShell.autoStart(app) && dev.caraalink.shell.CarShell.isRunning(app)) {
+            // Android 11: plugging in restarted debugging and took the helper down; no Wi-Fi needed to bring it back.
+            val local = shell.needsLocal && shell.localReady(app) && shell.startLocal(app).isSuccess
+            if (local || (shell.autoStart(app) && shell.isRunning(app))) {
                 handler.post { if (!stopping && pendingAccessory != null) beginSession(accessory) }
             }
         }, "helper-at-car").apply { isDaemon = true }.start()

@@ -241,6 +241,7 @@
     <string name="dd_setup_pair_button">Vincular</string>
     <string name="dd_setup_start_title">Enciende el ayudante</string>
     <string name="dd_setup_start_body">El ayudante pone tus apps en la pantalla del carro. Después de reiniciar el celular se enciende solo cuando hay Wi-Fi.</string>
+    <string name="dd_setup_start_android11">Android 11: activa también la Depuración USB en Opciones de desarrollador. Al tocar el botón, si el celular pregunta \"¿Permitir depuración USB?\", marca \"Permitir siempre\" y toca Permitir: así DriveDeck vuelve a encender el ayudante en el carro, sin Wi-Fi.</string>
     <string name="dd_setup_start_hint">Revisa que la Depuración inalámbrica siga activada y que estés en una red Wi-Fi, y vuelve a intentar.</string>
     <string name="dd_setup_car_title">Conecta tu carro</string>
     <string name="dd_setup_car_body">Conecta el celular al carro con el cable USB. Si pregunta qué app abrir, elige DriveDeck y Siempre. En unos segundos verás el mapa en la pantalla del carro.</string>

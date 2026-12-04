@@ -91,6 +91,7 @@ object CarShell {
 
     fun isPaired(context: Context) = context.getSharedPreferences("car_shell", Context.MODE_PRIVATE).getBoolean("paired", false)
 
+
     private fun setPaired(context: Context) =
         context.getSharedPreferences("car_shell", Context.MODE_PRIVATE).edit().putBoolean("paired", true).apply()
 
@@ -139,7 +140,7 @@ object CarShell {
 
     // --- Wireless debugging ---
 
-    private class Adb(private val context: Context) : AbsAdbConnectionManager() {
+    private class Adb(private val context: Context, timeoutSeconds: Long = 10) : AbsAdbConnectionManager() {
         private val dir = File(context.filesDir, "adb").apply { mkdirs() }
         private val keyFile = File(dir, "key.pk8")
         private val certFile = File(dir, "cert.der")
@@ -148,7 +149,7 @@ object CarShell {
 
         init {
             setApi(Build.VERSION.SDK_INT)
-            setTimeout(10, TimeUnit.SECONDS)
+            setTimeout(timeoutSeconds, TimeUnit.SECONDS)
             if (keyFile.exists() && certFile.exists()) {
                 key = KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(keyFile.readBytes()))
                 cert = CertificateFactory.getInstance("X.509").generateCertificate(certFile.inputStream())
@@ -216,39 +217,130 @@ object CarShell {
                 log.log("connect refused: pairing forgotten, asking for the code again")
                 error("pair again")
             }
-            val apk = context.applicationInfo.sourceDir
-            // Shell v2: with the old "shell:" service adbd takes the helper down with the link. Wait for its echo too.
-            adb.openStream("shell,v2,raw:" + startCommand(apk, token(context)) + " echo AAB_LAUNCHED").use { stream ->
-                runCatching {
-                    val input = stream.openInputStream()
-                    val seen = StringBuilder()
-                    val buf = ByteArray(256)
-                    val deadline = System.currentTimeMillis() + 5_000
-                    while (System.currentTimeMillis() < deadline && "AAB_LAUNCHED" !in seen) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        seen.append(String(buf, 0, n))
-                    }
-                }
-                Thread.sleep(500)
+            launch(context, adb, log)
+            // The local port closes when the phone restarts: open it again (no question once allowed).
+            if (needsLocal && runCatching { readShell(adb, "getprop service.adb.tcp.port") }.getOrDefault("").trim() != "$LOCAL_PORT") {
+                openLocal(context, adb, log)
             }
-            repeat(20) {
-                val client = Client.open(context)
-                if (client != null) {
-                    client.close()
-                    log.log("car helper running")
-                    runCatching { readShell(adb, "tail -c 1500 $LOG_FILE") }.getOrNull()?.trim()
-                        ?.takeIf { it.isNotEmpty() }?.let { log.log("helper said: $it") }
-                    allowRestart(context, adb, log)
+        }
+    }
+
+    // --- Android 11: plugging into the car restarts debugging, and that takes the helper down ---
+
+    /**
+     * Android 11 restarts debugging whenever the USB mode changes (plugging into the car, unplugging),
+     * and the helper goes down with it: it can't leave debugging's process group. There's no Wi-Fi in
+     * the car to start it again through Wireless debugging, so debugging also listens on this local
+     * port ("adb tcpip"), and DriveDeck starts the helper again through it. Until the phone restarts.
+     * Debugging asks the driver once, "Allow USB debugging?", like a computer would.
+     */
+    const val LOCAL_PORT = 47232
+
+    val needsLocal get() = Build.VERSION.SDK_INT == Build.VERSION_CODES.R
+
+    private fun prefs(context: Context) = context.getSharedPreferences("car_shell", Context.MODE_PRIVATE)
+
+    /** Whether the driver allowed the local port, so DriveDeck can use it at the car without asking. */
+    fun localReady(context: Context) = prefs(context).getBoolean("local_ready", false)
+
+    /**
+     * Debugging restarts listening on [LOCAL_PORT] (the helper goes down with it), then the helper comes
+     * back through that port, which asks the driver to allow it once. Falls back to Wireless debugging.
+     */
+    private fun openLocal(context: Context, adb: AbsAdbConnectionManager, log: DiagnosticLogger) {
+        log.log("android 11: opening local debugging on port $LOCAL_PORT")
+        runCatching { adb.openStream("tcpip:$LOCAL_PORT").use { Thread.sleep(500) } }
+        Thread.sleep(2_000)
+        val local = startLocal(context, waitMs = 45_000)
+        if (local.isSuccess) {
+            prefs(context).edit().putBoolean("local_ready", true).apply()
+            log.log("android 11: local debugging ready")
+            return
+        }
+        log.log("android 11: local debugging failed (${local.exceptionOrNull()?.message}), back to Wireless debugging")
+        Thread.sleep(2_000)
+        repeat(3) {
+            val again = runCatching {
+                val port = discoverPort(context, AdbMdns.SERVICE_TYPE_TLS_CONNECT, 6_000)
+                check(port > 0) { "wireless debugging is off" }
+                Adb(context).use { a -> check(a.connect("127.0.0.1", port)) { "connect refused" }; launch(context, a, log) }
+            }
+            if (again.isSuccess) return
+            Thread.sleep(2_000)
+        }
+        error("local debugging: ${local.exceptionOrNull()?.message}")
+    }
+
+    /** Starts the helper through [LOCAL_PORT], trying for up to [waitMs] while debugging restarts. No Wi-Fi needed. */
+    fun startLocal(context: Context, waitMs: Long = 15_000): Result<Unit> = runCatching {
+        val log = DiagnosticLogger(context, "car-shell")
+        val deadline = System.currentTimeMillis() + waitMs
+        var last: Throwable? = null
+        while (System.currentTimeMillis() < deadline) {
+            // A long timeout: the first time, debugging waits for the driver to answer "Allow USB debugging?".
+            val adb = Adb(context, timeoutSeconds = 45)
+            try {
+                if (adb.connect("127.0.0.1", LOCAL_PORT)) {
+                    launch(context, adb, log)
+                    log.log("helper started through local debugging")
                     return@runCatching
                 }
-                Thread.sleep(250)
+            } catch (e: Exception) {
+                if (last?.toString() != e.toString()) android.util.Log.w("CarShell", "local debugging: $e")
+                last = e
+            } finally {
+                runCatching { adb.close() }
             }
-            // It stopped right away: what it said is the reason, for the screen and the logs we get sent.
-            val why = runCatching { readShell(adb, "tail -c 2000 $LOG_FILE") }.getOrDefault("").trim()
-            log.log("helper did not start: ${why.ifEmpty { "(it said nothing)" }}")
-            error("helper did not start" + if (why.isEmpty()) "" else ": " + why.lines().firstOrNull { "Exception" in it || "Error" in it }.orEmpty().take(200))
+            Thread.sleep(1_000)
         }
+        error("local debugging not answering${last?.let { ": $it" }.orEmpty()}")
+    }
+
+    /** Android 11: starts the helper again through the local port in the background, once debugging settles. */
+    fun reviveLocal(context: Context, delayMs: Long) {
+        if (!needsLocal || !localReady(context) || !dev.caraalink.settings.AppSettings.carApps(context)) return
+        Thread({
+            Thread.sleep(delayMs)
+            if (isRunning(context)) return@Thread
+            val r = startLocal(context)
+            DiagnosticLogger(context, "car-shell").log("revive after USB change: ${if (r.isSuccess) "ok" else r.exceptionOrNull()?.message}")
+        }, "helper-revive").apply { isDaemon = true }.start()
+    }
+
+    /** Starts the helper through an open debugging connection [adb], and waits until it answers. */
+    private fun launch(context: Context, adb: AbsAdbConnectionManager, log: DiagnosticLogger) {
+        val apk = context.applicationInfo.sourceDir
+        // Shell v2: with the old "shell:" service adbd takes the helper down with the link. Wait for its echo too.
+        adb.openStream("shell,v2,raw:" + startCommand(apk, token(context)) + " echo AAB_LAUNCHED").use { stream ->
+            runCatching {
+                val input = stream.openInputStream()
+                val seen = StringBuilder()
+                val buf = ByteArray(256)
+                val deadline = System.currentTimeMillis() + 5_000
+                while (System.currentTimeMillis() < deadline && "AAB_LAUNCHED" !in seen) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    seen.append(String(buf, 0, n))
+                }
+            }
+            Thread.sleep(500)
+        }
+        repeat(20) {
+            val client = Client.open(context)
+            if (client != null) {
+                client.close()
+                log.log("car helper running")
+                runCatching { readShell(adb, "tail -c 1500 $LOG_FILE") }.getOrNull()?.trim()
+                    ?.takeIf { it.isNotEmpty() }?.let { log.log("helper said: $it") }
+                allowRestart(context, adb, log)
+                return
+            }
+            Thread.sleep(250)
+        }
+        // It stopped right away: what it said is the reason, for the screen and the logs we get sent.
+        val why = runCatching { readShell(adb, "tail -c 2000 $LOG_FILE") }.getOrDefault("").trim()
+        log.log("helper did not start: ${why.ifEmpty { "(it said nothing)" }}")
+        error("helper did not start" + if (why.isEmpty()) "" else ": " + why.lines().firstOrNull { "Exception" in it || "Error" in it }.orEmpty().take(200))
     }
 
     /**

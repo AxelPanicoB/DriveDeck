@@ -68,7 +68,7 @@ class CarShellPairReceiver : BroadcastReceiver() {
         val code = CarShellPairing.code(intent)?.filter { it.isDigit() } ?: return
         val app = context.applicationContext
         CarShellPairing.notify(app, app.getString(R.string.car_apps_pairing))
-        val pending = goAsync()
+        var pending: PendingResult? = goAsync()
         Thread {
             try {
                 val paired = CarShell.pair(app, code)
@@ -78,13 +78,17 @@ class CarShellPairReceiver : BroadcastReceiver() {
                     return@Thread
                 }
                 CarShellPairing.notify(app, app.getString(R.string.car_apps_paired))
+                // Starting the helper can take longer than Android lets a broadcast run (10 s, more on Android 11
+                // with the local port and its question): let go of it first, or Android kills DriveDeck midway.
+                pending?.finish()
+                pending = null
                 val started = CarShell.start(app)
                 val text = if (started.isSuccess) app.getString(R.string.car_apps_started)
                 else app.getString(R.string.car_apps_start_failed, started.exceptionOrNull()?.message ?: "?")
                 CarShellPairing.notify(app, text)
                 android.os.Handler(android.os.Looper.getMainLooper()).post { Toast.makeText(app, text, Toast.LENGTH_LONG).show() }
             } finally {
-                pending.finish()
+                pending?.finish()
             }
         }.start()
     }

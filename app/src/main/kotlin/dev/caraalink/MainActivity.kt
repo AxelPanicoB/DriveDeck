@@ -54,7 +54,6 @@ class MainActivity : ComponentActivity() {
         dev.caraalink.diagnostics.CrashMarker.consumeLastCrash(this)?.let { summary ->
             Toast.makeText(this, "Restarted after a crash: $summary", Toast.LENGTH_LONG).show()
         }
-        dev.caraalink.update.UpdateChecker.checkIfDue(this)
         maybeAutoStartOnAttach(intent, recreated = savedInstanceState != null)
         maybeStartAaTls(intent)
         carLaunchPending = launchedByCar(intent)
@@ -190,6 +189,10 @@ class MainActivity : ComponentActivity() {
     // the attach intent here instead of onCreate.
     override fun onResume() {
         super.onResume()
+        // Here and not in onCreate: most people go back to the app from recents, where onCreate doesn't run again.
+        val tapped = intent?.getBooleanExtra(dev.caraalink.update.UpdateChecker.EXTRA_FROM_NOTIFICATION, false) == true
+        intent?.removeExtra(dev.caraalink.update.UpdateChecker.EXTRA_FROM_NOTIFICATION)
+        dev.caraalink.update.UpdateChecker.checkIfDue(this, fromNotification = tapped)
         // Donation banner and pop-up disabled in this build.
         supportBanner = false
         supportPopup = false
