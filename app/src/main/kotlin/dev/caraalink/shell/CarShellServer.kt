@@ -216,6 +216,7 @@ object CarShellServer {
             createDisplay(DISPLAY_NAME, w, h, dpi, enc.inputSurface)
         }
         display = vd
+        vd?.display?.displayId?.let { if (!canInject(it)) send { o -> o.writeByte(CarShell.MSG_LOG); o.writeUTF(CarShell.INPUT_BLOCKED) } }
         send { it.writeByte(CarShell.MSG_DISPLAY); it.writeInt(vd?.display?.displayId ?: -1) }
     }
 
@@ -367,6 +368,28 @@ object CarShellServer {
 
     private val setDisplayId: Method? by lazy {
         runCatching { InputEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType) }.getOrNull()
+    }
+
+    /**
+     * Whether the phone takes our touches: a lone CANCEL on our own new display, which nothing acts on.
+     * Xiaomi refuses every injected touch until "USB debugging (Security settings)" is on; a car screen
+     * that can't be touched is worse than the normal one, so the app falls back when this says no.
+     */
+    private fun canInject(displayId: Int): Boolean {
+        val (manager, method) = injector ?: return false
+        val now = SystemClock.uptimeMillis()
+        val event = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
+        return try {
+            setDisplayId?.invoke(event, displayId)
+            method.invoke(manager, event, 0)
+            true
+        } catch (e: Exception) {
+            val cause = e.cause ?: e
+            log("touch check: $cause")
+            cause !is SecurityException
+        } finally {
+            event.recycle()
+        }
     }
 
     private fun inject(event: InputEvent, displayId: Int) {

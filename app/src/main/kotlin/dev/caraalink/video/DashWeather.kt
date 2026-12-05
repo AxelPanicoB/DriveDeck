@@ -1,7 +1,9 @@
 package dev.caraalink.video
 
 import android.content.Context
+import android.location.Location
 import dev.caraalink.R
+import dev.caraalink.diagnostics.DiagnosticLogger
 import dev.caraalink.aa.NightMode
 import dev.caraalink.settings.AppSettings
 import org.json.JSONObject
@@ -24,12 +26,29 @@ object DashWeather {
     @Volatile private var fetchedAt = 0L
     @Volatile private var fetching = false
 
+    /** The car screen's own GPS fix (for its speed): used when the phone has no saved location to give. */
+    @Volatile var fix: Location? = null
+
+    /** Last problem written to the log, so a retry every few seconds doesn't flood it. */
+    @Volatile private var lastProblem: String? = null
+
+    private fun problem(context: Context, what: String?) {
+        if (what == lastProblem) return
+        lastProblem = what
+        DiagnosticLogger(context, "weather").log(what ?: "ok")
+    }
+
     /** Starts a background refresh if the last one is old; [done] runs on that thread. */
     fun refreshIfStale(context: Context, done: () -> Unit) {
         if (!AppSettings.dashWeather(context)) return
         val now = System.currentTimeMillis()
         if (fetching || now - fetchedAt < if (latest == null) RETRY_MS else MAX_AGE_MS) return
-        val where = NightMode.lastLocation(context) ?: return
+        val where = fix ?: NightMode.lastLocation(context) ?: run {
+            val allowed = context.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            problem(context, if (allowed) "no location yet (no GPS fix, none saved on the phone)" else "no location permission")
+            return
+        }
         fetching = true
         fetchedAt = now
         Thread({
@@ -49,9 +68,12 @@ object DashWeather {
                     current.getInt("weather_code"),
                     current.optInt("is_day", 1) == 1,
                 )
+                problem(context, null)
                 done()
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 // No signal or no internet: keep the last reading, try again later.
+                // The kind only: a message can carry the URL, and with it where the phone is.
+                problem(context, "fetch failed: ${e.javaClass.simpleName}")
             } finally {
                 fetching = false
             }

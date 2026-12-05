@@ -44,6 +44,31 @@ object HelperStarter {
         return start(app)
     }
 
+    /**
+     * Car apps are running but the phone won't let them be touched (Xiaomi without "USB debugging (Security
+     * settings)"): the car got the normal screen instead. Says which switch to turn on; tapping opens Developer options.
+     */
+    fun notifyTouchBlocked(context: Context) {
+        val app = context.applicationContext
+        val open = android.app.PendingIntent.getActivity(
+            app, 2, android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            android.app.PendingIntent.FLAG_IMMUTABLE,
+        )
+        val text = app.getString(R.string.touch_blocked_body)
+        val n = androidx.core.app.NotificationCompat.Builder(app, "usb_link")
+            .setSmallIcon(R.drawable.ic_stat_bridge)
+            .setContentTitle(app.getString(R.string.touch_blocked_title))
+            .setContentText(text)
+            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        runCatching { app.getSystemService(android.app.NotificationManager::class.java).notify(TOUCH_BLOCKED_ID, n) }
+    }
+
+    private const val TOUCH_BLOCKED_ID = 7
+
     /** What the driver should do about [error]; the raw message stays in the logs. */
     fun friendly(context: Context, error: Throwable?): String {
         val raw = error?.message.orEmpty()

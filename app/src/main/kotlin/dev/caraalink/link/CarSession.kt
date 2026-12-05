@@ -502,6 +502,11 @@ class CarSession(
                 enc.start()
                 logger.log("car apps mode: helper display ${enc.display?.displayId} ${w}x$h")
                 return enc
+            } catch (e: dev.caraalink.shell.RemoteCarEncoder.TouchBlocked) {
+                enc.release()
+                logger.log("car apps mode: the phone blocks touches, using the normal car screen")
+                dev.caraalink.shell.HelperStarter.notifyTouchBlocked(context)
+                return null
             } catch (e: Exception) {
                 enc.release()
                 if (attempt == HELPER_TRIES - 1) {

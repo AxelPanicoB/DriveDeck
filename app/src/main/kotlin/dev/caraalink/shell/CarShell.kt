@@ -37,7 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger
 object CarShell {
 
     const val PORT = 47231
-    const val PROTOCOL = 7
+    const val PROTOCOL = 8
     const val PID_FILE = "/data/local/tmp/drivedeck_car.pid"
     private const val LEGACY_PID_FILE = "/data/local/tmp/aabridge_car.pid"
 
@@ -67,6 +67,9 @@ object CarShell {
     const val MSG_FRAME = 2
     const val MSG_LOG = 3
     const val MSG_PONG = 4
+
+    /** Sent as a log line before MSG_DISPLAY when the phone won't take our touches (Xiaomi without "USB debugging (Security settings)"). */
+    const val INPUT_BLOCKED = "input blocked"
 
     private const val SERVER_CLASS = "dev.caraalink.shell.CarShellServer"
 

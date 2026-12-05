@@ -1090,6 +1090,7 @@ class CarHome(
 
     private fun onLocation(fix: Location) {
         lastFix = SystemClock.elapsedRealtime()
+        DashWeather.fix = fix
         speed.text = if (fix.hasSpeed()) "${(fix.speed * 3.6f).roundToInt()} km/h" else "-- km/h"
     }
 

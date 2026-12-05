@@ -33,11 +33,12 @@ class RemoteCarEncoder(
         client = c
         val got = CountDownLatch(1)
         var id = -1
+        var blocked = false // set before onDisplay on the read thread; the latch makes it visible here
         Thread({
             c.readLoop(
                 onDisplay = { id = it; got.countDown() },
                 onFrame = onFrame,
-                onLog = { log("helper: $it") },
+                onLog = { if (it == CarShell.INPUT_BLOCKED) blocked = true; log("helper: $it") },
             )
             got.countDown()
         }, "car-shell-read").start()
@@ -45,6 +46,11 @@ class RemoteCarEncoder(
         if (!got.await(5, TimeUnit.SECONDS) || id < 0) {
             c.close()
             error("car apps helper gave no display")
+        }
+        // The helper says so before the display, on the same stream: already known here.
+        if (blocked) {
+            c.close()
+            throw TouchBlocked()
         }
         // The new display reaches this process's DisplayManager a moment later.
         val dm = context.getSystemService(DisplayManager::class.java)
@@ -55,6 +61,9 @@ class RemoteCarEncoder(
         c.close()
         error("car display $id not visible to the app")
     }
+
+    /** The phone refuses our touches (Xiaomi: "USB debugging (Security settings)" off). Trying again won't help. */
+    class TouchBlocked : Exception("the phone blocks touches from the car")
 
     val alive: Boolean get() = client?.closed == false
 
