@@ -254,6 +254,7 @@ class QdTransport(
     private var binHeartbeats = 0
     private var binOther = 0
     private var touches = 0
+    private var multiLogged = 0
     @Volatile private var framesSent = 0L
     @Volatile private var videoBytes = 0L
     private val video = VideoStream()
@@ -646,6 +647,11 @@ class QdTransport(
         val x = bb.getFloat(7)
         val y = bb.getFloat(11)
         if (touches++ < TOUCHES_LOGGED) logger.log("QD touch action=$action fingers=${p[4]} id=${p[5]} fingerAction=$fingerAction x=$x y=$y")
+        if (p[4] > 1 && multiLogged++ < MULTI_LOGGED) logger.logBytes("QD RX touch, several fingers", p, p.size)
+        fingers(p)?.let { (ids, xs, ys) ->
+            host.onTouchPointers(action, ids, xs, ys)
+            return
+        }
         // 1.9.8 reads the per-finger action (1 down, 2 up, 3 move); 1.4.4 passed the int as an Android action.
         val ev = when (fingerAction) {
             1 -> MotionEvent.ACTION_DOWN
@@ -653,7 +659,7 @@ class QdTransport(
             3 -> MotionEvent.ACTION_MOVE
             else -> action.takeIf { it in 0..2 } ?: return
         }
-        host.onTouch(ev, x.toInt(), y.toInt())
+        host.onTouchPointers(ev, intArrayOf(p[5].toInt() and 0xFF), floatArrayOf(x), floatArrayOf(y))
     }
 
     /** CarSession hands over int32 LE length + Annex-B frames, as on CarbitLink's data channel. */
@@ -725,6 +731,25 @@ class QdTransport(
         private const val QDLINK_VERSION = "1.9.8"
         private const val RAW_READS_LOGGED = 12
         private const val TOUCHES_LOGGED = 200
+        private const val MULTI_LOGGED = 5
+
+        /**
+         * Several fingers down (pinch zoom): after the action int and the finger count comes one record
+         * per finger: id, its own action, x, y (10 bytes). The int is then Android's action, pointer
+         * index included (261 = second finger down). Null for one finger, or a record missing.
+         */
+        internal fun fingers(p: ByteArray): Triple<IntArray, FloatArray, FloatArray>? {
+            if (p.size < 5) return null
+            val n = p[4].toInt() and 0xFF
+            val action = ByteBuffer.wrap(p).getInt(0)
+            if (n < 2 || p.size < 5 + 10 * n || (action and MotionEvent.ACTION_MASK) !in 0..6) return null
+            val bb = ByteBuffer.wrap(p)
+            return Triple(
+                IntArray(n) { p[5 + 10 * it].toInt() and 0xFF },
+                FloatArray(n) { bb.getFloat(7 + 10 * it) },
+                FloatArray(n) { bb.getFloat(11 + 10 * it) },
+            )
+        }
         private const val SILENCE_MS = 5_000L
         private const val WHITELIST_ON = """{"AppID":"Mirror","FunctionID":"WhitelistAppOn","Para":{"WhitelistAppOn":1}}"""
 

@@ -531,6 +531,17 @@ class CarSession(
         if (r != null) r.touch(action, fx, fy) else display.touch(action, fx, fy)
     }
 
+    override fun onTouchPointers(action: Int, ids: IntArray, xs: FloatArray, ys: FloatArray) {
+        val c = config ?: return
+        val enc = encoder ?: return
+        val sx = enc.width.toFloat() / c.width
+        val sy = enc.height.toFloat() / c.height
+        val fx = FloatArray(xs.size) { xs[it] * sx }
+        val fy = FloatArray(ys.size) { ys[it] * sy }
+        val r = remote
+        if (r != null) r.touch(action, ids, fx, fy) else display.touch(action, ids, fx, fy)
+    }
+
     override fun onKey(key: Int) {
         logger.log("car key $key")
         if (display.mode == CarDisplay.Mode.APP) {

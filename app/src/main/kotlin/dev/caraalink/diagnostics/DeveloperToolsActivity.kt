@@ -107,7 +107,7 @@ class DeveloperToolsActivity : Activity() {
                 val plane = image.planes[0]
                 val padded = android.graphics.Bitmap.createBitmap(plane.rowStride / plane.pixelStride, h, android.graphics.Bitmap.Config.ARGB_8888)
                 padded.copyPixelsFromBuffer(plane.buffer)
-                savePng(android.graphics.Bitmap.createBitmap(padded, 0, 0, w, h), "AABridge-car-${screen.name.lowercase()}$tag-${w}x$h-${System.currentTimeMillis()}.png")
+                savePng(android.graphics.Bitmap.createBitmap(padded, 0, 0, w, h), "DriveDeck-car-${screen.name.lowercase()}$tag-${w}x$h-${System.currentTimeMillis()}.png")
             }
             page.dismiss()
             virtual.release()

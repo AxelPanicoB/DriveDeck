@@ -73,6 +73,10 @@ interface MirrorHost {
     fun onCaptureConfig(config: CaptureConfig)
     fun onStartVideo(): Boolean
     fun onTouch(action: Int, x: Int, y: Int)
+    /** Every finger down, for pinch zoom: [action] is Android's, pointer index included. */
+    fun onTouchPointers(action: Int, ids: IntArray, xs: FloatArray, ys: FloatArray) {
+        if (ids.size == 1) onTouch(action, xs[0].toInt(), ys[0].toInt())
+    }
     fun onKey(key: Int)
     fun onDataStreamOpen(stream: MirrorStream)
     fun onDataStreamClosed(stream: MirrorStream)

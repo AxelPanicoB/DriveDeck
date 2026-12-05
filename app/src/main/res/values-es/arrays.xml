@@ -21,10 +21,4 @@
         <item>Siempre micrófono y bocina del teléfono</item>
         <item>El teléfono reproduce la música y los avisos (por su Bluetooth hacia el carro)</item>
     </string-array>
-
-    <string-array name="usb_role_entries">
-        <item>Auto (confirmado: accesorio)</item>
-        <item>Forzar accesorio</item>
-        <item>Forzar host</item>
-    </string-array>
 </resources>

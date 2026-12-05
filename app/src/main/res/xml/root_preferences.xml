@@ -33,6 +33,7 @@
         <EditTextPreference
             android:key="video_bitrate_kbps"
             android:title="Calidad de video (kbps)"
+            android:summary="Solo se usa si la pantalla del carro no pide una calidad propia"
             android:inputType="number"
             android:defaultValue="6000" />
         <SwitchPreferenceCompat
@@ -48,20 +49,9 @@
             android:defaultValue="160" />
     </PreferenceCategory>
 
-    <PreferenceCategory android:title="Audio">
-        <ListPreference
-            android:key="audio_sample_rate"
-            android:title="Frecuencia de muestreo"
-            android:entries="@array/sample_rate_entries"
-            android:entryValues="@array/sample_rate_values"
-            android:defaultValue="48000" />
-        <SwitchPreferenceCompat
-            android:key="audio_stereo"
-            android:title="Estéreo"
-            android:defaultValue="true" />
-    </PreferenceCategory>
-
-    <PreferenceCategory android:title="Android Auto">
+    <PreferenceCategory
+        android:key="category_aa"
+        android:title="Android Auto">
         <Preference
             android:key="car_profiles"
             android:title="Perfiles de carro"
@@ -90,21 +80,6 @@
             android:title="Recorte automático a la pantalla del carro"
             android:summary="Calcula el recorte del video según el tamaño real de la pantalla del carro, en vez de dejar barras negras. Apágalo si se ve peor que solo Ajustar/Llenar."
             android:defaultValue="true" />
-    </PreferenceCategory>
-
-    <PreferenceCategory android:title="Conexión">
-        <SwitchPreferenceCompat
-            android:key="auto_reconnect_usb"
-            android:title="Reconectar automáticamente"
-            android:summary="Vuelve a conectar sola si se cae la conexión USB"
-            android:defaultValue="true" />
-        <ListPreference
-            android:key="usb_role_override"
-            android:title="Forzar rol USB (depuración)"
-            android:summary="Confirmado: el teléfono es el accesorio USB y la pantalla del carro el host. Cámbialo solo para pruebas."
-            android:entries="@array/usb_role_entries"
-            android:entryValues="@array/usb_role_values"
-            android:defaultValue="auto" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="Actualizaciones">

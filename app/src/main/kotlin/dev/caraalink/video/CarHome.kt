@@ -156,6 +156,7 @@ class CarHome(
         if (!splitOn) return
         logger.log("split screen off")
         splitOn = false
+        dropMusicPicker()
         layoutPanes()
     }
 
@@ -185,6 +186,9 @@ class CarHome(
         splitButton.visibility = if (appMode) View.VISIBLE else View.GONE
         follow(appsCorners, apps)
         follow(splitCorners, split)
+        musicPicker?.let { p ->
+            if (split.visibility == View.VISIBLE) { follow(p, split); p.post { musicPickerTouch() } } else dropMusicPicker()
+        }
     }
 
     /** Puts [mask] exactly over [pane]. */
@@ -251,6 +255,7 @@ class CarHome(
         runCatching { locations?.removeUpdates(gps) }
         closeDrawer()
         dropNotice()
+        dropMusicPicker()
         dev.caraalink.service.CarNotices.listener = null
         dev.caraalink.service.CarNotices.removed = null
         tts?.shutdown()
@@ -365,6 +370,7 @@ class CarHome(
         notice?.let { (it.parent as? ViewGroup)?.removeView(it) }
         if (notice != null) onTouchHole(null)
         notice = null
+        musicPickerTouch()
     }
 
     /** Reads the message out loud, through the car's speakers like the rest of the phone's sound. */
@@ -1076,7 +1082,7 @@ class CarHome(
             logger.log("drawer${if (forSplit) " (split)" else ""}: ${app.packageName}")
             closeDrawer()
             CarApps.noteOpened(context, app.packageName)
-            if (forSplit) onOpenSplit(app) else onOpenApp(app)
+            if (forSplit) onOpenSplit(app) else openMain(app)
         }
     }
 
@@ -1096,7 +1102,7 @@ class CarHome(
         val app = CarApps.left(context, RESUME_APP_MS)
         if (app != null && !appMode && current == null && app.packageName != CarApps.mapApp(context)?.packageName) {
             logger.log("connected again: opening ${app.packageName}, open when the car left")
-            onOpenApp(app)
+            openMain(app)
         }
         if (CarApps.musicWhenLeft(context, RESUME_APP_MS)) {
             val now = runCatching { NowPlaying.current(context) }.getOrNull()
@@ -1139,7 +1145,84 @@ class CarHome(
 
     private fun openCounted(app: CarApp) {
         CarApps.noteOpened(context, app.packageName)
+        openMain(app)
+    }
+
+    // --- ride apps with music beside them ---
+
+    /** Opens [app] in the main pane; a ride app (DiDi, Uber…) gets the music apps offered beside it. */
+    private fun openMain(app: CarApp) {
         onOpenApp(app)
+        if (CarApps.isRideApp(app)) main.postDelayed({ offerMusic() }, OFFER_MUSIC_DELAY_MS)
+    }
+
+    /** The music apps offered in the second pane, over its empty surface until one is picked. */
+    private var musicPicker: View? = null
+
+    private fun offerMusic() {
+        if (!running || !appMode || splitOn || drawer != null) return
+        val playing = musicPackage ?: runCatching { NowPlaying.current(context) }.getOrNull()?.packageName
+        val choices = CarApps.musicApps(context, playing)
+        if (choices.isEmpty()) return
+        logger.log("ride app: offering music beside it: ${choices.joinToString { it.packageName }}")
+        showSplit()
+        val page = LinearLayout(ui).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(BG)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            isClickable = true
+        }
+        val head = LinearLayout(ui).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(label(ui.getString(R.string.car_split_music), 18f, TEXT, bold = true).apply { gravity = Gravity.START },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(roundButton("✕", CARD, TEXT, 20f) {
+            logger.log("ride app: no music beside it")
+            closeSplit()
+        }, square(48))
+        page.addView(head, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val grid = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        choices.chunked(MUSIC_PER_ROW).forEach { row ->
+            val line = LinearLayout(ui).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+            row.forEach { app ->
+                val tile = LinearLayout(ui).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    background = round(CARD, 16)
+                    setPadding(dp(10), dp(12), dp(10), dp(10))
+                    isClickable = true
+                    setOnClickListener {
+                        logger.log("ride app: music beside it: ${app.packageName}")
+                        dropMusicPicker()
+                        CarApps.noteOpened(context, app.packageName)
+                        onOpenSplit(app)
+                    }
+                }
+                tile.addView(ImageView(ui).apply { setImageDrawable(app.icon) }, square(56))
+                tile.addView(oneLine(label(app.label, 13f, TEXT)), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+                line.addView(tile, LinearLayout.LayoutParams(dp(96), ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) })
+            }
+            grid.addView(line)
+        }
+        page.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(8) })
+        root.addView(page, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
+        musicPicker = page
+        follow(page, split)
+        nightShade.bringToFront()
+        page.post { musicPickerTouch() }
+    }
+
+    /** Its touches are ours, not the empty pane's underneath (one hole at a time: a message card wins). */
+    private fun musicPickerTouch() {
+        val p = musicPicker ?: return
+        if (notice == null && p.width > 0) onTouchHole(Rect(p.left, p.top, p.right, p.bottom))
+    }
+
+    private fun dropMusicPicker() {
+        val p = musicPicker ?: return
+        musicPicker = null
+        (p.parent as? ViewGroup)?.removeView(p)
+        if (notice == null) onTouchHole(null)
     }
 
     private fun openMusicApp() {
@@ -1339,6 +1422,9 @@ class CarHome(
         val TEXT = Color.parseColor("#F1F5F9")
         val MUTED = Color.parseColor("#A9B4C2")
         val ACCENT = Color.parseColor("#60A5FA")
+        /** After the ride app opens, so the split comes once it's on screen. */
+        const val OFFER_MUSIC_DELAY_MS = 1_500L
+        const val MUSIC_PER_ROW = 3
         val AMBER = Color.parseColor("#FBBF24")
     }
 }

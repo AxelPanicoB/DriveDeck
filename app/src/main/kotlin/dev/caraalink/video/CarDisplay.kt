@@ -256,6 +256,18 @@ class CarDisplay(
         ev.recycle()
     }
 
+    /** Several fingers at once, in car-display pixels (pinch zoom on our own screens). */
+    fun touch(action: Int, ids: IntArray, xs: FloatArray, ys: FloatArray) = main.post {
+        val view = presentation?.window?.decorView ?: return@post
+        val now = SystemClock.uptimeMillis()
+        if (action == MotionEvent.ACTION_DOWN) touchDownAt = now
+        val props = Array(ids.size) { i -> MotionEvent.PointerProperties().apply { id = ids[i]; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+        val coords = Array(ids.size) { i -> MotionEvent.PointerCoords().apply { x = xs[i]; y = ys[i]; pressure = 1f; size = 1f } }
+        val ev = MotionEvent.obtain(touchDownAt, now, action, ids.size, props, coords, 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
+        view.dispatchTouchEvent(ev)
+        ev.recycle()
+    }
+
     /** Draws the current screen again, so a still picture still gives the encoder a fresh frame. */
     fun redraw() = main.post { presentation?.window?.decorView?.invalidate() }
 

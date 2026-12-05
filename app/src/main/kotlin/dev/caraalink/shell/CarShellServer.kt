@@ -153,7 +153,14 @@ object CarShellServer {
                 CarShell.OP_KEYFRAME -> encoder?.requestKeyFrame()
                 CarShell.OP_TOUCH -> {
                     val action = input.readInt(); val x = input.readFloat(); val y = input.readFloat()
-                    touch(action, x, y)
+                    touch(action, intArrayOf(0), floatArrayOf(x), floatArrayOf(y))
+                }
+                CarShell.OP_TOUCH_FINGERS -> {
+                    val action = input.readInt()
+                    val n = input.readUnsignedByte()
+                    val ids = IntArray(n); val xs = FloatArray(n); val ys = FloatArray(n)
+                    for (i in 0 until n) { ids[i] = input.readInt(); xs[i] = input.readFloat(); ys[i] = input.readFloat() }
+                    if (n > 0) touch(action, ids, xs, ys)
                 }
                 CarShell.OP_KEY -> key(input.readInt())
                 CarShell.OP_LAUNCH -> launch(input.readUTF())
@@ -298,8 +305,11 @@ object CarShellServer {
     /** Where the current gesture goes: display id and the offset to its own coordinates, fixed at touch down. */
     private var touchTarget: Triple<Int, Float, Float>? = null
 
-    private fun touch(action: Int, carX: Float, carY: Float) {
+    /** One touch event with every finger down ([ids], car coordinates); the first finger picks the window. */
+    private fun touch(action: Int, ids: IntArray, carXs: FloatArray, carYs: FloatArray) {
         val now = SystemClock.uptimeMillis()
+        val carX = carXs[0]
+        val carY = carYs[0]
         if (action == MotionEvent.ACTION_DOWN) {
             downTime = now
             val area = appsArea
@@ -320,15 +330,16 @@ object CarShellServer {
             }
         }
         val (id, dx, dy) = touchTarget ?: return
-        val x = carX - dx
-        val y = carY - dy
-        val props = arrayOf(MotionEvent.PointerProperties().apply { this.id = 0; toolType = MotionEvent.TOOL_TYPE_FINGER })
-        val coords = arrayOf(MotionEvent.PointerCoords().apply {
-            this.x = x; this.y = y
-            pressure = if (action == MotionEvent.ACTION_UP) 0f else 1f
-            size = 1f
-        })
-        val event = MotionEvent.obtain(downTime, now, action, 1, props, coords, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
+        val n = ids.size
+        val props = Array(n) { i -> MotionEvent.PointerProperties().apply { this.id = ids[i]; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+        val coords = Array(n) { i ->
+            MotionEvent.PointerCoords().apply {
+                this.x = carXs[i] - dx; this.y = carYs[i] - dy
+                pressure = if (action == MotionEvent.ACTION_UP) 0f else 1f
+                size = 1f
+            }
+        }
+        val event = MotionEvent.obtain(downTime, now, action, n, props, coords, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
         inject(event, id)
         event.recycle()
     }

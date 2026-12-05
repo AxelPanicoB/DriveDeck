@@ -29,6 +29,10 @@ class SettingsActivity : AppCompatActivity() {
             "video_resolution_custom_height", "video_frame_rate", "video_dpi_auto", "video_dpi_manual",
             "aa_auto_crop", "video_downscale_720p", "aa_size", "performance_mode",
         )
+        private val aaOnlyVideoKeys = listOf(
+            "car_orientation", "video_resolution_mode", "video_resolution_custom_width",
+            "video_resolution_custom_height", "video_frame_rate", "video_dpi_auto", "video_dpi_manual",
+        )
         private val prefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key in videoSettingKeys) {
                 updateDpiSummary()
@@ -52,6 +56,10 @@ class SettingsActivity : AppCompatActivity() {
 
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             setPreferencesFromResource(dev.caraalink.R.xml.root_preferences, rootKey)
+            // Car apps mode draws its own screen at the car's size: these only shape Android Auto's picture.
+            if (AppSettings.carApps(requireContext())) {
+                (aaOnlyVideoKeys + "category_aa").forEach { findPreference<Preference>(it)?.isVisible = false }
+            }
             updateDpiSummary()
 
             findPreference<Preference>("developer_tools")?.setOnPreferenceClickListener {

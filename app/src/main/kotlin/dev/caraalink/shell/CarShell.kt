@@ -37,7 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger
 object CarShell {
 
     const val PORT = 47231
-    const val PROTOCOL = 6
+    const val PROTOCOL = 7
     const val PID_FILE = "/data/local/tmp/drivedeck_car.pid"
     private const val LEGACY_PID_FILE = "/data/local/tmp/aabridge_car.pid"
 
@@ -60,6 +60,8 @@ object CarShell {
     const val OP_TOUCH_HOLE = 15
     /** The voice assistant was asked from the car: the next app it opens on the phone goes to the car. */
     const val OP_FOLLOW_PHONE = 16
+    /** Touch with every finger down (pinch zoom): action, count, then id, x, y for each. */
+    const val OP_TOUCH_FINGERS = 17
 
     const val MSG_DISPLAY = 1
     const val MSG_FRAME = 2
@@ -116,6 +118,10 @@ object CarShell {
         val log = DiagnosticLogger(context, "car-shell")
         if (!dev.caraalink.settings.AppSettings.carApps(context) || !isPaired(context)) return true
         if (isRunning(context)) return true
+        if (needsLocal(context) && localReady(context) && startLocal(context, waitMs = 3_000).isSuccess) {
+            log.log("auto start: helper running (local port)")
+            return true
+        }
         if (context.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             log.log("auto start: no permission yet (start the helper by hand once)")
             return true
@@ -202,6 +208,12 @@ object CarShell {
     /** Connects through Wireless debugging and starts the helper. Blocking, a few seconds. */
     fun start(context: Context): Result<Unit> = runCatching {
         val log = DiagnosticLogger(context, "car-shell")
+        // The local port stays open while USB debugging is on (until the phone restarts): no Wi-Fi needed.
+        if (needsLocal(context) && localReady(context)) {
+            val local = startLocal(context, waitMs = 3_000)
+            if (local.isSuccess) return@runCatching
+            log.log("local port not answering (${local.exceptionOrNull()?.message}), through Wireless debugging")
+        }
         val port = discoverPort(context, AdbMdns.SERVICE_TYPE_TLS_CONNECT, 6_000)
         check(port > 0) { "wireless debugging is off" }
         Adb(context).use { adb ->
@@ -220,7 +232,7 @@ object CarShell {
             }
             launch(context, adb, log)
             // The local port closes when the phone restarts: open it again (no question once allowed).
-            if (needsLocal && runCatching { readShell(adb, "getprop service.adb.tcp.port") }.getOrDefault("").trim() != "$LOCAL_PORT") {
+            if (needsLocal(context) && runCatching { readShell(adb, "getprop service.adb.tcp.port") }.getOrDefault("").trim() != "$LOCAL_PORT") {
                 openLocal(context, adb, log)
             }
         }
@@ -237,7 +249,15 @@ object CarShell {
      */
     const val LOCAL_PORT = 47232
 
-    val needsLocal get() = Build.VERSION.SDK_INT == Build.VERSION_CODES.R
+    /**
+     * Android 11, and any phone with USB debugging on. There, plugging into the car restarts debugging on
+     * many phones (MediaTek ones above all) and takes the helper down; but leaving Wi-Fi doesn't stop
+     * debugging, as it does with Wireless debugging alone. The local port brings the helper back at the car.
+     */
+    fun needsLocal(context: Context) = Build.VERSION.SDK_INT == Build.VERSION_CODES.R || usbDebugging(context)
+
+    fun usbDebugging(context: Context) =
+        android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.ADB_ENABLED, 0) == 1
 
     private fun prefs(context: Context) = context.getSharedPreferences("car_shell", Context.MODE_PRIVATE)
 
@@ -249,16 +269,16 @@ object CarShell {
      * back through that port, which asks the driver to allow it once. Falls back to Wireless debugging.
      */
     private fun openLocal(context: Context, adb: AbsAdbConnectionManager, log: DiagnosticLogger) {
-        log.log("android 11: opening local debugging on port $LOCAL_PORT")
+        log.log("opening local debugging on port $LOCAL_PORT")
         runCatching { adb.openStream("tcpip:$LOCAL_PORT").use { Thread.sleep(500) } }
         Thread.sleep(2_000)
         val local = startLocal(context, waitMs = 45_000)
         if (local.isSuccess) {
             prefs(context).edit().putBoolean("local_ready", true).apply()
-            log.log("android 11: local debugging ready")
+            log.log("local debugging ready")
             return
         }
-        log.log("android 11: local debugging failed (${local.exceptionOrNull()?.message}), back to Wireless debugging")
+        log.log("local debugging failed (${local.exceptionOrNull()?.message}), back to Wireless debugging")
         Thread.sleep(2_000)
         repeat(3) {
             val again = runCatching {
@@ -299,7 +319,7 @@ object CarShell {
 
     /** Android 11: starts the helper again through the local port in the background, once debugging settles. */
     fun reviveLocal(context: Context, delayMs: Long) {
-        if (!needsLocal || !localReady(context) || !dev.caraalink.settings.AppSettings.carApps(context)) return
+        if (!needsLocal(context) || !localReady(context) || !dev.caraalink.settings.AppSettings.carApps(context)) return
         Thread({
             Thread.sleep(delayMs)
             if (isRunning(context)) return@Thread
@@ -316,17 +336,7 @@ object CarShell {
         val apk = context.applicationInfo.sourceDir
         // Shell v2: with the old "shell:" service adbd takes the helper down with the link. Wait for its echo too.
         adb.openStream("shell,v2,raw:" + startCommand(apk, token(context)) + " echo AAB_LAUNCHED").use { stream ->
-            runCatching {
-                val input = stream.openInputStream()
-                val seen = StringBuilder()
-                val buf = ByteArray(256)
-                val deadline = System.currentTimeMillis() + 5_000
-                while (System.currentTimeMillis() < deadline && "AAB_LAUNCHED" !in seen) {
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    seen.append(String(buf, 0, n))
-                }
-            }
+            readFor(stream, 5_000) { "AAB_LAUNCHED" in it }
             Thread.sleep(500)
         }
         repeat(20) {
@@ -362,18 +372,32 @@ object CarShell {
     }
 
     private fun readShell(adb: AbsAdbConnectionManager, command: String): String =
-        adb.openStream("shell,v2,raw:$command").use { stream ->
-            val input = stream.openInputStream()
-            val out = java.io.ByteArrayOutputStream()
-            val buf = ByteArray(1024)
-            val deadline = System.currentTimeMillis() + 3_000
-            while (System.currentTimeMillis() < deadline) {
+        adb.openStream("shell,v2,raw:$command").use { stream -> readFor(stream, 3_000) { false } }
+
+    /**
+     * What [stream] says within [ms], or until [done]. Never blocks past [ms]: the library's read waits
+     * with no time limit, and once in a while debugging never closes the stream ("Encendiendo…" forever).
+     */
+    private fun readFor(stream: io.github.muntashirakon.adb.AdbStream, ms: Long, done: (String) -> Boolean): String {
+        // Closing the stream wakes a read that's waiting: a watchdog does that at the deadline.
+        val watchdog = Thread({
+            try { Thread.sleep(ms); runCatching { stream.close() } } catch (_: InterruptedException) {}
+        }, "adb-read-timeout").apply { isDaemon = true; start() }
+        val input = stream.openInputStream()
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(1024)
+        try {
+            while (true) {
                 val n = runCatching { input.read(buf) }.getOrDefault(-1)
                 if (n < 0) break
                 out.write(buf, 0, n)
+                if (done(out.toString("UTF-8"))) break
             }
-            out.toString("UTF-8")
+        } finally {
+            watchdog.interrupt()
         }
+        return out.toString("UTF-8")
+    }
 
     // --- connection to the helper ---
 
@@ -465,6 +489,10 @@ object CarShell {
 
         fun requestKeyFrame() = send { it.writeByte(OP_KEYFRAME) }
         fun touch(action: Int, x: Float, y: Float) = send { it.writeByte(OP_TOUCH); it.writeInt(action); it.writeFloat(x); it.writeFloat(y) }
+        fun touch(action: Int, ids: IntArray, xs: FloatArray, ys: FloatArray) = send {
+            it.writeByte(OP_TOUCH_FINGERS); it.writeInt(action); it.writeByte(ids.size)
+            for (i in ids.indices) { it.writeInt(ids[i]); it.writeFloat(xs[i]); it.writeFloat(ys[i]) }
+        }
         fun key(code: Int) = send { it.writeByte(OP_KEY); it.writeInt(code) }
         fun launch(component: String) = send { it.writeByte(OP_LAUNCH); it.writeUTF(component) }
         fun launchAt(component: String, l: Int, t: Int, r: Int, b: Int) = send {

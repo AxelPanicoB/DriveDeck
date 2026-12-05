@@ -54,6 +54,26 @@ object CarApps {
         }.getOrNull()
     }
 
+    /** Ride apps, for drivers and riders: they open with the music apps offered beside them. */
+    private val RIDE_APPS = setOf(
+        "com.ubercab.driver", "com.ubercab", "com.didiglobal.driver", "com.didi.global.driver",
+        "com.didiglobal.passenger", "sinet.startup.inDriver", "com.cabify.driver", "com.cabify.rider",
+    )
+    // By name too, for versions with another package; not "DiDi/Uber": DiDi Food and Uber Eats aren't rides.
+    private val RIDE_NAMES = listOf("indrive", "cabify")
+
+    fun isRideApp(app: CarApp) =
+        app.packageName in RIDE_APPS || RIDE_NAMES.any { app.label.lowercase().startsWith(it) }
+
+    /** Music apps people use in the car, in this order; the one playing [playing] goes first. */
+    private val MUSIC_APPS = listOf(
+        "com.spotify.music", "com.google.android.apps.youtube.music", "com.google.android.youtube",
+        "com.amazon.mp3", "com.apple.android.music", "deezer.android.app", "com.soundcloud.android", "com.aspiro.tidal",
+    )
+
+    fun musicApps(context: Context, playing: String?): List<CarApp> =
+        (listOfNotNull(playing) + MUSIC_APPS).distinct().mapNotNull { forPackage(context, it) }.take(6)
+
     /** The navigation app the car's home screen shows live behind everything: Maps, else Waze. */
     fun mapApp(context: Context): CarApp? =
         forPackage(context, "com.google.android.apps.maps") ?: forPackage(context, "com.waze")

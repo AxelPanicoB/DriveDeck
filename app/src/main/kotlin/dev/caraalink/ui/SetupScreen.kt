@@ -227,8 +227,8 @@ private fun DriveDeckSetup(onDone: () -> Unit, onUseAa: () -> Unit) {
                 }
                 StepCard(6, step, R.string.dd_setup_start_title, R.string.dd_setup_start_body) {
                     Column {
-                        if (dev.caraalink.shell.CarShell.needsLocal) {
-                            Text(stringResource(R.string.dd_setup_start_android11), style = MaterialTheme.typography.bodySmall, color = Dash.Amber)
+                        if (dev.caraalink.shell.CarShell.needsLocal(context)) {
+                            Text(stringResource(if (android.os.Build.VERSION.SDK_INT == android.os.Build.VERSION_CODES.R) R.string.dd_setup_start_android11 else R.string.dd_setup_start_usb), style = MaterialTheme.typography.bodySmall, color = Dash.Amber)
                             Spacer(Modifier.height(8.dp))
                         }
                         GlowButton(stringResource(if (starting) R.string.settings_car_apps_starting else R.string.settings_car_apps_start), startHelper)

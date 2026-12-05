@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,11 +67,14 @@ import kotlinx.coroutines.withContext
 
 private const val SERVER_POLL_MS = 2_000L
 
+private var lastServerRunning = false
+
 /** True while the screen is resumed: polls the head unit server every 2 s. */
 @Composable
 fun rememberServerRunning(): Boolean {
     val context = LocalContext.current
-    var running by remember { mutableStateOf(false) }
+    // Start from the last answer, not "off": coming back from Settings must not flash the alert colour.
+    var running by remember { mutableStateOf(lastServerRunning) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -79,6 +83,7 @@ fun rememberServerRunning(): Boolean {
                 running = withContext(Dispatchers.IO) {
                     if (AppSettings.carApps(context)) dev.caraalink.shell.CarShell.isRunning(context) else AndroidAutoServer.isRunning()
                 }
+                lastServerRunning = running
                 delay(SERVER_POLL_MS)
             }
         }
@@ -140,6 +145,13 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
     val searchName = carToRetry(connection, AppSettings.wirelessCar(context))?.name
     val carName = connection.carName ?: searchName ?: stringResource(R.string.state_connected)
     val alert = state == HomeState.NEEDS_TAP || state == HomeState.NOT_FOUND || state == HomeState.WIFI_OFF
+    val starting by dev.caraalink.shell.HelperStarter.starting.collectAsState()
+    LaunchedEffect(serverRunning) { if (serverRunning) helperError = null }
+    // Car apps stop with every phone restart: opening the app starts them once by itself.
+    LaunchedEffect(Unit) {
+        val result = withContext(Dispatchers.IO) { dev.caraalink.shell.HelperStarter.startOnOpen(context) } ?: return@LaunchedEffect
+        helperError = if (result.isSuccess) null else dev.caraalink.shell.HelperStarter.friendly(context, result.exceptionOrNull())
+    }
 
     Column(
         Modifier
@@ -196,7 +208,12 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             }
             Text(title, style = MaterialTheme.typography.headlineMedium, color = Dash.Text, textAlign = TextAlign.Center)
             Spacer(Modifier.height(6.dp))
-            Text(stringResource(body), style = MaterialTheme.typography.bodyLarge, color = Dash.Muted, textAlign = TextAlign.Center)
+            val bodyText = when {
+                state != HomeState.NEEDS_TAP || !carApps -> stringResource(body)
+                starting -> stringResource(R.string.helper_auto_starting)
+                else -> helperError ?: stringResource(body)
+            }
+            Text(bodyText, style = MaterialTheme.typography.bodyLarge, color = Dash.Muted, textAlign = TextAlign.Center)
             if (state == HomeState.NEEDS_TAP && !carApps) {
                 Spacer(Modifier.height(20.dp))
                 MenuHint(stringResource(R.string.menu_start_server))
@@ -262,33 +279,86 @@ private fun HomeActions(state: HomeState, connection: ConnectionSnapshot, onOpen
 private fun StartHelperButton() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var starting by remember { mutableStateOf(false) }
+    val starting by dev.caraalink.shell.HelperStarter.starting.collectAsState()
     AmberButton(stringResource(if (starting) R.string.settings_car_apps_starting else R.string.settings_car_apps_start), {
         if (!starting) {
-            starting = true
             scope.launch {
-                val result = withContext(Dispatchers.IO) { dev.caraalink.shell.CarShell.start(context) }
-                starting = false
-                val text = if (result.isSuccess) context.getString(R.string.car_apps_started)
-                else context.getString(R.string.car_apps_start_failed, result.exceptionOrNull()?.message ?: "?")
-                Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+                val result = withContext(Dispatchers.IO) { dev.caraalink.shell.HelperStarter.start(context) } ?: return@launch
+                helperError = if (result.isSuccess) null else dev.caraalink.shell.HelperStarter.friendly(context, result.exceptionOrNull())
+                if (result.isSuccess) Toast.makeText(context, context.getString(R.string.car_apps_started), Toast.LENGTH_LONG).show()
             }
         }
     })
 }
 
-/** Zips the logs and opens the share sheet, so a tester far away can send them over any chat app. */
+/** Why the last start failed, in plain words; shown on the home screen until a start works. */
+private var helperError by mutableStateOf<String?>(null)
+
+private enum class LogsStep { ASK, SENDING, SENT, FAILED }
+
+/**
+ * Asks first (what gets sent), uploads the redacted logs, and shows the code to quote on Facebook.
+ * Without internet the zip can still go out through the share sheet.
+ */
 @Composable
 fun SendLogsLink() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    Spacer(Modifier.height(4.dp))
-    DashLink(stringResource(R.string.home_send_logs)) {
+    var step by remember { mutableStateOf<LogsStep?>(null) }
+    var code by remember { mutableStateOf("") }
+    fun send() {
+        step = LogsStep.SENDING
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { dev.caraalink.diagnostics.LogUploader.upload(context) }
+            result.onSuccess { code = it; step = LogsStep.SENT }
+                .onFailure { DiagnosticLogger(context, "app").log("logs upload failed: ${it.message}"); step = LogsStep.FAILED }
+        }
+    }
+    fun shareFile() {
+        step = null
         scope.launch {
             runCatching { withContext(Dispatchers.IO) { DiagnosticLogger(context, "app").shareAllLogsIntent() } }
                 .onSuccess { context.startActivity(Intent.createChooser(it, null)) }
                 .onFailure { Toast.makeText(context, it.toString(), Toast.LENGTH_LONG).show() }
         }
+    }
+    Spacer(Modifier.height(4.dp))
+    DashLink(stringResource(R.string.home_send_logs)) { step = LogsStep.ASK }
+    when (step) {
+        LogsStep.ASK -> androidx.compose.material3.AlertDialog(
+            onDismissRequest = { step = null },
+            title = { Text(stringResource(R.string.logs_send_title)) },
+            text = { Text(stringResource(R.string.logs_send_body)) },
+            confirmButton = { androidx.compose.material3.TextButton({ send() }) { Text(stringResource(R.string.logs_send_ok)) } },
+            dismissButton = { androidx.compose.material3.TextButton({ step = null }) { Text(stringResource(android.R.string.cancel)) } },
+        )
+        LogsStep.SENDING -> androidx.compose.material3.AlertDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(R.string.logs_sending)) },
+            text = { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth()) },
+            confirmButton = {},
+        )
+        LogsStep.SENT -> androidx.compose.material3.AlertDialog(
+            onDismissRequest = { step = null },
+            title = { Text(stringResource(R.string.logs_sent_title)) },
+            text = { Text(stringResource(R.string.logs_sent_body, code)) },
+            confirmButton = { androidx.compose.material3.TextButton({ step = null }) { Text(stringResource(R.string.logs_done)) } },
+            dismissButton = {
+                androidx.compose.material3.TextButton({
+                    val clip = context.getSystemService(android.content.ClipboardManager::class.java)
+                    clip.setPrimaryClip(android.content.ClipData.newPlainText("DriveDeck", code))
+                    Toast.makeText(context, context.getString(R.string.logs_copied), Toast.LENGTH_SHORT).show()
+                }) { Text(stringResource(R.string.logs_copy)) }
+            },
+        )
+        LogsStep.FAILED -> androidx.compose.material3.AlertDialog(
+            onDismissRequest = { step = null },
+            title = { Text(stringResource(R.string.logs_failed_title)) },
+            text = { Text(stringResource(R.string.logs_failed_body)) },
+            confirmButton = { androidx.compose.material3.TextButton({ send() }) { Text(stringResource(R.string.logs_retry)) } },
+            dismissButton = { androidx.compose.material3.TextButton({ shareFile() }) { Text(stringResource(R.string.logs_share_file)) } },
+        )
+        null -> {}
     }
 }
 

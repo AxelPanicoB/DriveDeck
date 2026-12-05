@@ -23,8 +23,8 @@ android {
         applicationId = "io.github.axelpanicob.drivedeck"
         minSdk = 29
         targetSdk = 34
-        versionCode = 12
-        versionName = "2.1.4"
+        versionCode = 13
+        versionName = "2.1.5"
         buildConfigField("String", "GIT_SHA", "\"${gitSha()}\"")
     }
 

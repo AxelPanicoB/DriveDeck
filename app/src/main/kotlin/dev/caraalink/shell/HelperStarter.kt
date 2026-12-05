@@ -1,0 +1,60 @@
+package dev.caraalink.shell
+
+import android.content.Context
+import dev.caraalink.R
+import dev.caraalink.diagnostics.DiagnosticLogger
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * One way to start car apps (the helper), shared by the home button, the automatic start when the app
+ * opens, and the notification's Start action: never two attempts at once, and errors in plain words.
+ */
+object HelperStarter {
+    private val busy = AtomicBoolean(false)
+    private val _starting = MutableStateFlow(false)
+    val starting: StateFlow<Boolean> = _starting
+
+    /** Only one automatic try per app process: opening the app again shouldn't retry in a loop. */
+    private val autoTried = AtomicBoolean(false)
+
+    /** Blocking. Null when a start is already running elsewhere. */
+    fun start(context: Context): Result<Unit>? {
+        if (!busy.compareAndSet(false, true)) return null
+        _starting.value = true
+        try {
+            return CarShell.start(context.applicationContext)
+        } finally {
+            _starting.value = false
+            busy.set(false)
+        }
+    }
+
+    /**
+     * Blocking. On opening the app: if car apps are on, paired and not running, start them once, quietly.
+     * Null when nothing was tried.
+     */
+    fun startOnOpen(context: Context): Result<Unit>? {
+        val app = context.applicationContext
+        if (!dev.caraalink.settings.AppSettings.carApps(app) || !CarShell.isPaired(app)) return null
+        if (CarShell.isRunning(app)) return null
+        if (!autoTried.compareAndSet(false, true)) return null
+        DiagnosticLogger(app, "car-shell").log("start on open")
+        return start(app)
+    }
+
+    /** What the driver should do about [error]; the raw message stays in the logs. */
+    fun friendly(context: Context, error: Throwable?): String {
+        val raw = error?.message.orEmpty()
+        DiagnosticLogger(context, "car-shell").log("start failed: $raw")
+        return context.getString(
+            when {
+                "wireless debugging is off" in raw -> R.string.helper_err_wifi
+                "pair again" in raw -> R.string.helper_err_pair
+                "helper did not start" in raw -> R.string.helper_err_blocked
+                else -> R.string.helper_err_generic
+            },
+        )
+    }
+}

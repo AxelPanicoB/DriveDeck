@@ -38,7 +38,7 @@ object UpdateChecker {
     const val EXTRA_FROM_NOTIFICATION = "dev.caraalink.UPDATE_FROM_NOTIFICATION"
 
     /** [apkUrl] is null if the release has no `.apk` asset attached (nothing to auto-download). */
-    private data class UpdateInfo(val title: String, val htmlUrl: String, val apkUrl: String?)
+    private data class UpdateInfo(val title: String, val htmlUrl: String, val apkUrl: String?, val notes: String = "")
 
     private fun logger(context: Context) = DiagnosticLogger(context, "update-checker")
 
@@ -82,7 +82,19 @@ object UpdateChecker {
         val json = JSONObject(body)
         val tag = json.getString("tag_name").removePrefix("v")
         if (!isNewer(tag, BuildConfig.VERSION_NAME)) return null
-        return UpdateInfo("Actualización disponible: v$tag", json.getString("html_url"), apkAssetUrl(json))
+        return UpdateInfo("Actualización disponible: v$tag", json.getString("html_url"), apkAssetUrl(json), plainNotes(json.optString("body")))
+    }
+
+    /** The release's notes without Markdown marks, short enough for a dialog. */
+    internal fun plainNotes(markdown: String): String {
+        val text = markdown.lines()
+            .map { it.trim().trimStart('#').trim() }
+            .map { if (it.startsWith("- ") || it.startsWith("* ")) "• " + it.substring(2) else it }
+            .joinToString("\n")
+            .replace("**", "").replace("`", "")
+            .replace(Regex("\n{3,}"), "\n\n")
+            .trim()
+        return if (text.length > 1500) text.take(1500).substringBeforeLast('\n') + "\n…" else text
     }
 
     /** "2.1.10" > "2.1.9"; a test build newer than the latest release isn't offered a downgrade. */
@@ -141,12 +153,31 @@ object UpdateChecker {
         AlertDialog.Builder(activity)
             .setTitle(info.title)
             .setMessage(
-                if (info.apkUrl != null) "¿Descargar e instalar ahora?" else "Esta versión no tiene APK; se abrirá su página de GitHub.",
+                (if (info.notes.isNotEmpty()) info.notes + "\n\n" else "") +
+                    if (info.apkUrl != null) "¿Descargar e instalar ahora?" else "Esta versión no tiene APK; se abrirá su página de GitHub.",
             )
             .setPositiveButton("Descargar") { _, _ ->
                 if (info.apkUrl != null) downloadAndInstall(context, info.apkUrl, info.title) else openPage(context, info.htmlUrl)
             }
             .setNegativeButton("Después", null)
+            .show()
+    }
+
+    /**
+     * Once after each update: what changed in this version ([R.string.whats_new], written for each
+     * release). Not on a fresh install, where the setup explains everything.
+     */
+    fun showWhatsNewOnce(activity: android.app.Activity) {
+        val prefs = activity.getSharedPreferences("updates", Context.MODE_PRIVATE)
+        val seen = prefs.getInt("whats_new_seen", 0)
+        val current = BuildConfig.VERSION_CODE
+        if (seen >= current) return
+        prefs.edit().putInt("whats_new_seen", current).apply()
+        if (!AppSettings.setupComplete(activity)) return
+        AlertDialog.Builder(activity)
+            .setTitle(activity.getString(dev.caraalink.R.string.whats_new_title, BuildConfig.VERSION_NAME))
+            .setMessage(activity.getString(dev.caraalink.R.string.whats_new))
+            .setPositiveButton(android.R.string.ok, null)
             .show()
     }
 

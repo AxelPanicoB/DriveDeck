@@ -60,19 +60,30 @@ class DiagnosticLogger(private val context: Context, private val tag: String) {
         }
     }
 
-    /** Zips every log file and builds a share-sheet [Intent], so a tester can send them from any chat app. */
-    fun shareAllLogsIntent(): Intent {
+    /**
+     * Every log file in one zip, with what could point at a person taken out (Bluetooth addresses, e-mails,
+     * phone-like numbers). Read and written byte for byte (Latin-1), so binary bits stay as they were.
+     */
+    fun zipAllLogs(): File {
         latestLogFile()
         val dir = File(context.cacheDir, "reports").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
-        val zip = File(dir, "AABridge-logs-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.zip")
+        val zip = File(dir, "DriveDeck-logs-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.zip")
         ZipOutputStream(zip.outputStream()).use { out ->
             logDir(context).listFiles()?.sortedBy { it.name }?.forEach { f ->
                 out.putNextEntry(ZipEntry(f.name))
-                f.inputStream().use { it.copyTo(out) }
+                val w = out.writer(Charsets.ISO_8859_1)
+                f.bufferedReader(Charsets.ISO_8859_1).useLines { lines -> lines.forEach { w.write(redact(it)); w.write('\n'.code) } }
+                w.flush()
                 out.closeEntry()
             }
         }
+        return zip
+    }
+
+    /** Zips every log file and builds a share-sheet [Intent], so a tester can send them from any chat app. */
+    fun shareAllLogsIntent(): Intent {
+        val zip = zipAllLogs()
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", zip)
         return Intent(Intent.ACTION_SEND).apply {
             type = "application/zip"
@@ -90,7 +101,7 @@ class DiagnosticLogger(private val context: Context, private val tag: String) {
      * tap. Returns the saved file's display name, or null on failure.
      */
     fun saveToDownloads(file: File): String? {
-        val name = "AABridge-${file.name}"
+        val name = "DriveDeck-${file.name}"
         val resolver = context.contentResolver
         val values = android.content.ContentValues().apply {
             put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
@@ -104,6 +115,16 @@ class DiagnosticLogger(private val context: Context, private val tag: String) {
     }
 
     companion object {
+        private val MAC = Regex("""\b([0-9A-Fa-f]{2}:){5}([0-9A-Fa-f]{2})\b""")
+        private val EMAIL = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
+        private val PHONE = Regex("""(?<![\d.:xX])\+?\d{10,13}(?![\d.])""")
+
+        /** A log line without what could point at a person. Keeps a MAC's last byte, enough to tell two cars apart. */
+        internal fun redact(line: String): String = line
+            .replace(MAC) { "XX:XX:XX:XX:XX:" + it.groupValues[2] }
+            .replace(EMAIL, "[correo]")
+            .replace(PHONE, "[número]")
+
         private const val MAX_BYTES_PER_FILE = 4L * 1024 * 1024 // 4 MiB, then roll over
         private val TIMESTAMP_FORMAT = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS", Locale.US)
 

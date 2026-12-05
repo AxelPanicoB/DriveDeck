@@ -193,6 +193,7 @@ class MainActivity : ComponentActivity() {
         val tapped = intent?.getBooleanExtra(dev.caraalink.update.UpdateChecker.EXTRA_FROM_NOTIFICATION, false) == true
         intent?.removeExtra(dev.caraalink.update.UpdateChecker.EXTRA_FROM_NOTIFICATION)
         dev.caraalink.update.UpdateChecker.checkIfDue(this, fromNotification = tapped)
+        dev.caraalink.update.UpdateChecker.showWhatsNewOnce(this)
         // Donation banner and pop-up disabled in this build.
         supportBanner = false
         supportPopup = false

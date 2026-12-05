@@ -54,7 +54,13 @@ fun HelpScreen(onBack: () -> Unit, onRunSetup: () -> Unit) {
 private val DRIVEDECK_HELP = listOf(
     R.string.dd_help_black_q to R.string.dd_help_black_a,
     R.string.dd_help_helper_q to R.string.dd_help_helper_a,
+    R.string.dd_help_fail_q to R.string.dd_help_fail_a,
+    R.string.dd_help_wifi_q to R.string.dd_help_wifi_a,
     R.string.dd_help_pair_q to R.string.dd_help_pair_a,
+    R.string.dd_help_allow_q to R.string.dd_help_allow_a,
+    R.string.dd_help_why_q to R.string.dd_help_why_a,
+    R.string.dd_help_safe_q to R.string.dd_help_safe_a,
+    R.string.dd_help_bank_q to R.string.dd_help_bank_a,
     R.string.dd_help_apps_q to R.string.dd_help_apps_a,
     R.string.dd_help_rail_q to R.string.dd_help_rail_a,
     R.string.dd_help_music_q to R.string.dd_help_music_a,

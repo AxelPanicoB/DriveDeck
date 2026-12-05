@@ -1,0 +1,11 @@
+name = "drivedeck-logs"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Abuse guard: a few uploads per minute per IP.
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1001"
+simple = { limit = 3, period = 60 }
+
+# Secrets (never in this file): wrangler secret put TG_TOKEN / TG_CHAT

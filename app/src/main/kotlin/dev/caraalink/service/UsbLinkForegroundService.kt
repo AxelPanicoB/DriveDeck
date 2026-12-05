@@ -166,6 +166,7 @@ class UsbLinkForegroundService : Service() {
                     ?: AppSettings.wirelessCar(this)
                 beginWireless(target)
             }
+            ACTION_START_HELPER -> startHelperFromNotification()
             ACTION_STOP -> {
                 Log.i(TAG, "onStartCommand: ACTION_STOP")
                 stopping = true
@@ -254,11 +255,14 @@ class UsbLinkForegroundService : Service() {
                 // appears, taking the helper down with it: look once that has happened.
                 Thread.sleep(3_000)
                 if (shell.isRunning(app)) return@Thread
-                Log.i(TAG, "helper not running at the car: trying to start it")
+                Log.i(TAG, "helper not running at the car: trying to start it (usb debugging: ${shell.usbDebugging(app)}, local port: ${shell.localReady(app)})")
                 // Android 11: plugging in restarted debugging and took the helper down; no Wi-Fi needed to bring it back.
-                val local = shell.needsLocal && shell.localReady(app) && shell.startLocal(app).isSuccess
+                val local = shell.needsLocal(app) && shell.localReady(app) && shell.startLocal(app).isSuccess
                 if (local || (shell.autoStart(app) && shell.isRunning(app))) {
+                    cancelHelperOff()
                     handler.post { if (!stopping && pendingAccessory != null) beginSession(accessory) }
+                } else {
+                    notifyHelperOff(null)
                 }
             } finally {
                 helperCheck.set(false)
@@ -589,6 +593,43 @@ class UsbLinkForegroundService : Service() {
         runCatching { getSystemService(NotificationManager::class.java).notify(OPEN_TO_RECONNECT_ID, n) }
     }
 
+    /** Car apps didn't come back at the car: say so, with a Start button right in the notification. */
+    private fun notifyHelperOff(reason: String?) {
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val start = PendingIntent.getService(
+            this, 1, Intent(this, UsbLinkForegroundService::class.java).setAction(ACTION_START_HELPER), PendingIntent.FLAG_IMMUTABLE,
+        )
+        val text = reason?.let { getString(R.string.helper_notif_failed, it) } ?: getString(R.string.helper_notif_body)
+        val n = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_bridge)
+            .setContentTitle(getString(R.string.helper_notif_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .addAction(0, getString(R.string.helper_notif_start), start)
+            .build()
+        runCatching { getSystemService(NotificationManager::class.java).notify(HELPER_OFF_ID, n) }
+    }
+
+    private fun cancelHelperOff() {
+        runCatching { getSystemService(NotificationManager::class.java).cancel(HELPER_OFF_ID) }
+    }
+
+    /** The notification's Start: one try, then the session again so the car gets the apps screen. */
+    private fun startHelperFromNotification() {
+        val app = applicationContext
+        Thread({
+            val result = dev.caraalink.shell.HelperStarter.start(app) ?: return@Thread
+            if (result.isSuccess) {
+                cancelHelperOff()
+                handler.post { val a = pendingAccessory; if (!stopping && a != null) beginSession(a) }
+            } else {
+                notifyHelperOff(dev.caraalink.shell.HelperStarter.friendly(app, result.exceptionOrNull()))
+            }
+        }, "helper-from-notification").apply { isDaemon = true }.start()
+    }
+
     /** Reconnects pass fresh=false, so a drive that's already going never gets the page. */
     // Donation page on the car screen disabled in this build.
     @Suppress("UNUSED_PARAMETER")
@@ -624,6 +665,7 @@ class UsbLinkForegroundService : Service() {
     private var cleaningUp = false
 
     private fun stopSelfCleanly() {
+        cancelHelperOff()
         // A session stopped in here reports ERROR, which reaches maybeScheduleReconnect and calls back in.
         if (cleaningUp) return
         cleaningUp = true
@@ -733,6 +775,7 @@ class UsbLinkForegroundService : Service() {
         private const val QD_FAST_REOPEN_MS = 1_000L
         private const val QD_FAST_TRIES = 3
         private const val OPEN_TO_RECONNECT_ID = 4
+        private const val HELPER_OFF_ID = 6
         private const val SEARCH_TIMEOUT_MS = 30_000L
         private const val CONNECT_TIMEOUT_MS = 30_000L
         private const val RECONNECT_WINDOW_MS = 120_000L
@@ -741,6 +784,7 @@ class UsbLinkForegroundService : Service() {
         const val ACTION_START_SNIFFER = "dev.caraalink.service.action.START_SNIFFER"
         const val ACTION_START_ADB_PROBE = "dev.caraalink.service.action.START_ADB_PROBE"
         const val ACTION_STOP = "dev.caraalink.service.action.STOP"
+        const val ACTION_START_HELPER = "dev.caraalink.service.action.START_HELPER"
         const val ACTION_START_SESSION = "dev.caraalink.service.action.START_SESSION"
         /** A session that just failed stops the service; a leftover ERROR seen by a later update must not. */
         internal fun shouldStopOnError(previous: ConnectionPhase?, snapshot: ConnectionSnapshot): Boolean =

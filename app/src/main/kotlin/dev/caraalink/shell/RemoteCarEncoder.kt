@@ -62,6 +62,8 @@ class RemoteCarEncoder(
 
     fun touch(action: Int, x: Float, y: Float) { client?.touch(action, x, y) }
 
+    fun touch(action: Int, ids: IntArray, xs: FloatArray, ys: FloatArray) { client?.touch(action, ids, xs, ys) }
+
     fun key(code: Int) { client?.key(code) }
 
     fun launch(component: String) { client?.launch(component) }

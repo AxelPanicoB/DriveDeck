@@ -35,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -339,7 +340,7 @@ private fun CarAppsGroup() {
     var on by remember { mutableStateOf(AppSettings.carApps(context)) }
     var paired by remember { mutableStateOf(dev.caraalink.shell.CarShell.isPaired(context)) }
     var running by remember { mutableStateOf<Boolean?>(null) }
-    var starting by remember { mutableStateOf(false) }
+    val starting by dev.caraalink.shell.HelperStarter.starting.collectAsState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     androidx.compose.runtime.LaunchedEffect(owner) {
@@ -385,13 +386,13 @@ private fun CarAppsGroup() {
                     ),
                 ) {
                     if (starting) return@SettingsRow
-                    starting = true
                     scope.launch {
-                        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { dev.caraalink.shell.CarShell.start(context) }
-                        starting = false
+                        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { dev.caraalink.shell.HelperStarter.start(context) }
+                            ?: return@launch
                         running = result.isSuccess
+                        if (result.isFailure) paired = dev.caraalink.shell.CarShell.isPaired(context)
                         val text = if (result.isSuccess) context.getString(R.string.car_apps_started)
-                        else context.getString(R.string.car_apps_start_failed, result.exceptionOrNull()?.message ?: "?")
+                        else dev.caraalink.shell.HelperStarter.friendly(context, result.exceptionOrNull())
                         android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show()
                     }
                 }
