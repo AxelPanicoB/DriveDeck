@@ -98,13 +98,14 @@ class UsbLinkForegroundService : Service() {
         }
         // Music only reaches the car over Bluetooth: warn while streaming without it.
         when (it.phase) {
-            ConnectionPhase.STREAMING -> handler.post { btWatch.start() }
-            ConnectionPhase.DISCONNECTED, ConnectionPhase.ERROR -> handler.post { btWatch.stop() }
+            ConnectionPhase.STREAMING -> handler.post { btWatch.start(); musicResume.start() }
+            ConnectionPhase.DISCONNECTED, ConnectionPhase.ERROR -> handler.post { btWatch.stop(); musicResume.stop() }
             else -> Unit
         }
     }
 
     private val btWatch by lazy { BluetoothAudioWatch(this) }
+    private val musicResume by lazy { MusicResume(this) }
 
     // Shouldn't keep running (and showing a notification) indefinitely once
     // actually unplugged from the car -- 30s grace in case it's a brief
@@ -330,6 +331,7 @@ class UsbLinkForegroundService : Service() {
         session = null
         ConnectionStateHolder.removeListener(stateListener)
         btWatch.stop()
+        musicResume.stop()
         detachStopRunnable?.let { handler.removeCallbacks(it) }
         detachStopRunnable = null
         runCatching { unregisterReceiver(detachReceiver) }

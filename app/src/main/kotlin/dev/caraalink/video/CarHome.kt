@@ -943,6 +943,7 @@ class CarHome(
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         head.addView(roundButton("✕", CARD, TEXT, 22f) { closeDrawer() }, square(56))
         page.addView(head)
+        if (forSplit) splitTip()?.let { page.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(0, dp(6), 0, dp(10)) }) }
         hint = label(ui.getString(R.string.car_rail_hint), 14f, MUTED).apply { gravity = Gravity.START }
         page.addView(hint)
         val grid = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL }
@@ -1055,6 +1056,38 @@ class CarHome(
 
     private var hint: TextView? = null
 
+    /**
+     * The first time the split button opens the app list, a card saying what it's for: the list alone left
+     * drivers wondering what to do. Gone for good once they tap Entendido or pick an app.
+     */
+    private fun splitTip(): View? {
+        val prefs = context.getSharedPreferences("car_tips", Context.MODE_PRIVATE)
+        if (prefs.getBoolean(SPLIT_TIP_SEEN, false)) return null
+        val card = LinearLayout(ui).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = round(ACCENT and 0x00FFFFFF or 0x33000000, 16)
+            setPadding(dp(16), dp(12), dp(12), dp(12))
+        }
+        card.addView(label(ui.getString(R.string.car_split_tip), 16f, TEXT).apply { gravity = Gravity.START },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        card.addView(label(ui.getString(R.string.car_split_tip_ok), 16f, BG, bold = true).apply {
+            background = round(ACCENT, 22)
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+            isClickable = true
+            setOnClickListener {
+                prefs.edit().putBoolean(SPLIT_TIP_SEEN, true).apply()
+                (card.parent as? ViewGroup)?.removeView(card)
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(12) })
+        logger.log("split screen: showing the how-to card")
+        return card
+    }
+
+    /** Picking an app for the split shows the driver got it: no card next time. */
+    private fun splitTipSeen() =
+        context.getSharedPreferences("car_tips", Context.MODE_PRIVATE).edit().putBoolean(SPLIT_TIP_SEEN, true).apply()
+
     private fun drawerTile(app: CarApp): LinearLayout = LinearLayout(ui).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
@@ -1082,7 +1115,7 @@ class CarHome(
             logger.log("drawer${if (forSplit) " (split)" else ""}: ${app.packageName}")
             closeDrawer()
             CarApps.noteOpened(context, app.packageName)
-            if (forSplit) onOpenSplit(app) else openMain(app)
+            if (forSplit) { splitTipSeen(); onOpenSplit(app) } else openMain(app)
         }
     }
 
@@ -1426,6 +1459,7 @@ class CarHome(
         /** After the ride app opens, so the split comes once it's on screen. */
         const val OFFER_MUSIC_DELAY_MS = 1_500L
         const val MUSIC_PER_ROW = 3
+        const val SPLIT_TIP_SEEN = "split_tip_seen"
         val AMBER = Color.parseColor("#FBBF24")
     }
 }
