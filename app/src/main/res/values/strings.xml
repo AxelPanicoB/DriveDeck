@@ -30,6 +30,10 @@
     <string name="home_try_again">Try again</string>
     <string name="home_choose_car">Choose another car</string>
     <string name="home_found_nearby">Found %1$s nearby</string>
+    <string name="parked_title">Your car is parked here</string>
+    <string name="parked_when">Parked %1$s</string>
+    <string name="parked_go">Directions</string>
+    <string name="parked_hide">Hide</string>
     <string name="home_wifi_off_title">Turn on Wi-Fi</string>
     <string name="home_wifi_off_body">DriveDeck needs Wi-Fi on to reach your car. You don\'t have to join a network.</string>
     <string name="home_wifi_settings">Wi-Fi settings</string>
@@ -152,6 +156,7 @@
     <string name="car_support_line" translatable="false">ادعمه بتمن فنجان قهوة، مثلاً 50 أو 100 جنيه</string>
     <string name="car_support_open_aa" translatable="false">افتح Android Auto</string>
     <string name="dash_title">My car</string>
+    <string name="dash_voice">Voice</string>
     <string name="dash_photo_hint">Add a photo of your car in DriveDeck settings</string>
     <string name="dash_battery">Phone battery</string>
     <string name="dash_charging">Charging</string>
@@ -196,6 +201,8 @@
     <string name="settings_car_notices_body">Shows messages and notices above the map, with a button to read them aloud</string>
     <string name="settings_night_dim">Darker screen at night</string>
     <string name="settings_night_dim_body">After sunset the car screen dims so it is easier on the eyes</string>
+    <string name="settings_screensaver">Screen saver</string>
+    <string name="settings_screensaver_body">Parked with the car screen untouched for 5 minutes, it shows a big clock on a dark background. Tap to come back.</string>
     <string name="car_voice_listening">Listening…</string>
     <string name="car_voice_examples">“Open Spotify” · “Navigate to home” · “Next song” · “Read the message” · “Reply”</string>
     <string name="car_voice_missed">Didn’t catch that</string>
@@ -250,6 +257,10 @@
     <string name="dd_setup_subtitle">Let\'s get everything ready. Only once, about 5 minutes. Keep the phone on a Wi-Fi network.</string>
     <string name="dd_setup_perm_title">Allow notifications, location and microphone</string>
     <string name="dd_setup_perm_body">Notifications tell you what to do. Location gives weather and night mode. The microphone is for voice commands.</string>
+    <string name="dd_setup_back_title">✓ Done</string>
+    <string name="dd_setup_back_body">Tap to go back to DriveDeck for the next step.</string>
+    <string name="dd_setup_autostart">On Xiaomi, allow DriveDeck\'s \"Autostart\": then, if you restart the phone, the car apps turn on by themselves as soon as there\'s Wi‑Fi.</string>
+    <string name="dd_setup_autostart_button">Allow autostart</string>
     <string name="dd_setup_battery_title">Remove battery restrictions</string>
     <string name="dd_setup_battery_body">So Android does not cut the link to the car when the phone screen turns off.</string>
     <string name="dd_setup_battery_button">Remove restrictions</string>
@@ -279,7 +290,7 @@
     <string name="dd_help_black_q">The car stays black or does not connect</string>
     <string name="dd_help_black_a">Wait about 20 seconds: DriveDeck retries by itself. If not, unplug and plug the cable in again. Use a data cable, not a charge-only one.</string>
     <string name="dd_help_helper_q">It says Turn on car apps</string>
-    <string name="dd_help_helper_a">Car apps stop when the phone restarts. Opening DriveDeck tries to start them by itself; if it can\'t, tap Start car apps. If it fails, check that Wireless debugging is on and the phone is on Wi‑Fi, and tap it again.</string>
+    <string name="dd_help_helper_a">Car apps stop when the phone restarts. DriveDeck starts them again by itself as soon as there\'s Wi‑Fi (on Xiaomi, allow its \"Autostart\" in App info), and also when you open it; if it can\'t, tap Start car apps. If it fails, check that Wireless debugging is on and the phone is on Wi‑Fi, and tap it again.</string>
     <string name="dd_help_pair_q">Pairing fails</string>
     <string name="dd_help_pair_a">Type the code while the code window is still open in Settings; if it closes, the code changes. The phone must be on Wi-Fi. You can pair again in Settings → Pair with Wireless debugging.</string>
     <string name="dd_help_apps_q">How do I open other apps in the car?</string>
@@ -288,6 +299,8 @@
     <string name="dd_help_rail_a">In the app drawer, long-press an app to add it to or remove it from the bar. Up to 6 fit.</string>
     <string name="dd_help_music_q">The music card does not show the song</string>
     <string name="dd_help_music_a">Turn on Settings → Song name in the car and allow DriveDeck notification access. Tapping the card opens your music app.</string>
+    <string name="dd_help_voice_q">The voice button on the steering wheel does nothing</string>
+    <string name="dd_help_voice_a">The car\'s stereo doesn\'t pass that button to the phone. Tap the microphone on the car screen (hold it for Gemini), or say \"Hey Google\" if it\'s on in your phone. The wheel\'s track and volume buttons do work.</string>
     <string name="dd_help_keyboard_q">How do I type on the car screen?</string>
     <string name="dd_help_keyboard_a">Tap any text field in an app and the keyboard shows on the car screen.</string>
     <string name="dd_help_narrow_q">An app looks narrow</string>
@@ -309,19 +322,21 @@
     <string name="dd_help_fail_q">Car apps could not start</string>
     <string name="dd_help_fail_a">Check that Wireless debugging is on and the phone is on Wi‑Fi (a hotspot from another phone works). Tap Start car apps again. If it asks to pair again, tap Pair with Wireless debugging. If nothing changes, tap Send logs.</string>
     <string name="dd_help_touch_q">Touch doesn\'t work in the car, or the normal screen opens with a notice</string>
-    <string name="dd_help_touch_a">Xiaomi, POCO and Redmi need one more permission: in Developer options turn on “USB debugging (Security settings)”. It may ask you to sign in to your Xiaomi account and have a SIM. Then unplug and plug the cable back in. Until it\'s on, DriveDeck uses the normal screen so touch keeps working.</string>
+    <string name="dd_help_touch_a">Xiaomi, POCO and Redmi block DriveDeck\'s touches. The easy fix: Settings → Accessibility → turn on “DriveDeck: touch in the car” (on Xiaomi it\'s under Downloaded apps). If it\'s greyed out or says “Restricted setting”: App info → ⋮ at the top right → Allow restricted settings. The other way is “USB debugging (Security settings)” in Developer options, which needs a SIM, mobile data and your Xiaomi account. Then unplug and plug the cable back in. Until one of them is on, DriveDeck uses the normal screen so touch keeps working.</string>
     <string name="dd_help_bank_q">My banking app complains about debugging</string>
     <string name="dd_help_bank_a">Some banking apps refuse to open with Developer options on. Turn debugging off while you use the bank, turn it back on before driving, and tap Start car apps.</string>
     <string name="dd_help_safe_q">Is it safe to keep debugging on?</string>
     <string name="dd_help_safe_a">Yes. Nobody gets in unless you allow it on your phone. If \"Allow USB debugging?\" shows up and you did not just tap Start in DriveDeck (say, plugged into a computer or a public charger), tap Cancel.</string>
     <string name="whats_new_title">New in DriveDeck %1$s</string>
-    <string name="whats_new">• If a video pauses your music, closing it brings the music back (while connected to the car).\n• The first time you use split screen, it explains how it works.\n• Fixed: on some Xiaomi, POCO and Redmi phones touch didn\'t respond in the car. Now, if the phone blocks touch, the car uses the normal screen and tells you what to turn on: “USB debugging (Security settings)”.\n• Fixed: the weather didn\'t show on the car screen on some phones.\n• Pinch the map on the car screen to zoom.\n• Opening DiDi, Uber or inDrive splits the screen and offers your music on the other side.\n• Opening DriveDeck starts car apps by itself if they were off.\n• If they don\'t start at the car, a notification offers a Start button.\n• Clear messages that say what to check when something fails.\n• Do they stop when Wi‑Fi or the hotspot goes off? Also turn on USB debugging and tap Start car apps: they then hold and come back by themselves at the car. Optional.\n• Start no longer hangs on \"Starting…\".\n• Send logs now uploads them directly and gives you a code to share on Facebook.\n• New help for the common problems.</string>
+    <string name="whats_new">• Touch on Xiaomi, POCO and Redmi: if your phone blocks touches, turn on “DriveDeck: touch in the car” in Accessibility and you can use your apps from the car screen. Setup shows you the steps.\n• Car apps start by themselves after you restart the phone, as soon as there\'s Wi‑Fi (on Xiaomi, allow “Autostart”).\n• Setup brings you back to DriveDeck when you finish each step in Settings.\n• “Where did I park?”: when you unplug the cable, DriveDeck saves where you left the car.\n• Screen saver: parked and untouched for 5 minutes, the car shows a big clock.\n• Dashboard: mic to talk to Google, messages read aloud and the next turn from Maps or Waze.\n• If a video pauses your music, closing it brings the music back (while connected to the car).\n• The first time you use split screen, it explains how it works.\n• Fixed: the app could close when using split screen with YouTube.\n• New help: the steering-wheel voice button, touch and more.</string>
     <string name="helper_err_wifi">Turn on Wireless debugging (Developer options) and join a Wi‑Fi; a hotspot from another phone works. Then tap Start again.</string>
     <string name="helper_err_pair">Android forgot its pairing with DriveDeck. Tap Pair with Wireless debugging in Settings and type the code; only once.</string>
     <string name="helper_err_blocked">The phone did not let car apps start. Tap Start again; if nothing changes, tap Send logs.</string>
     <string name="helper_err_generic">Could not start. Check that Wireless debugging is on and you have Wi‑Fi, then tap Start again.</string>
+    <string name="car_touch_blocked_title">Your phone blocks touch on the car</string>
+    <string name="car_touch_blocked_body">On the phone: Settings → Accessibility → turn on “DriveDeck: touch in the car”, then plug the cable in again. The DriveDeck app shows you the steps.</string>
     <string name="touch_blocked_title">Your phone won\'t let the car touch its apps</string>
-    <string name="touch_blocked_body">So the car opened the normal screen. On Xiaomi, POCO or Redmi: open Developer options and turn on “USB debugging (Security settings)”, then unplug and plug the cable back in. Tap here to open Developer options.</string>
+    <string name="touch_blocked_body">So the car opened the normal screen. Turn on “DriveDeck: touch in the car” in Accessibility (if it\'s greyed out: App info → ⋮ → Allow restricted settings), then unplug and plug the cable back in. Tap here to open Accessibility.</string>
     <string name="helper_auto_starting">Starting car apps…</string>
     <string name="helper_notif_title">Car apps are off</string>
     <string name="helper_notif_body">Tap Start. If they don\'t start, open DriveDeck to see what to check.</string>
@@ -340,4 +355,16 @@
     <string name="logs_failed_body">Check that you have internet and try again. If it still fails, share the file and send it to DriveDeck on Facebook Messenger.</string>
     <string name="logs_retry">Try again</string>
     <string name="logs_share_file">Share file</string>
+    <string name="car_touch_service_label">DriveDeck: touch in the car</string>
+    <string name="car_touch_service_description">Lets you use the phone apps from the car screen on phones that block DriveDeck\'s touches (Xiaomi, POCO, Redmi without «USB debugging (Security settings)»). It only taps where you tap on the car screen. It doesn\'t read your screen or what you type.</string>
+    <string name="dd_setup_samsung_blocker">On Samsung: if Wireless debugging is greyed out or turns itself off, go to Settings → Security and privacy → Auto Blocker and turn it off.</string>
+    <string name="dd_setup_start_cable">Do you connect to the car with a cable? Turn on USB debugging too before tapping Start: in the car there\'s no Wi‑Fi, and Wireless debugging alone turns off without it.</string>
+    <string name="dd_setup_start_cable_button">Open Developer options</string>
+    <string name="dd_setup_touch_title">Allow touch in the car</string>
+    <string name="dd_setup_touch_body">Your phone blocks DriveDeck\'s touches (Xiaomi, POCO and Redmi do this). Turn on “DriveDeck: touch in the car” in Accessibility (on Xiaomi it\'s under Downloaded apps). It only taps where you tap on the car screen.</string>
+    <string name="dd_setup_touch_button">Open Accessibility</string>
+    <string name="dd_setup_touch_restricted">Is it greyed out or does it say “Restricted setting”? Open App info, tap ⋮ at the top right → Allow restricted settings, and try again.</string>
+    <string name="dd_setup_touch_app_info">Open App info</string>
+    <string name="touch_stuck_title">DriveDeck\'s touch in the car stopped</string>
+    <string name="touch_stuck_body">Android turned it off after an error, so the car opened the normal screen. In Accessibility, turn “DriveDeck: touch in the car” off and on again, then plug the cable back in. Tap here to open Accessibility.</string>
 </resources>

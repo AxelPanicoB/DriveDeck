@@ -147,6 +147,7 @@ object CarShellServer {
                     val w = input.readInt(); val h = input.readInt(); val dpi = input.readInt()
                     val fps = input.readInt(); val bitRate = input.readInt(); val capFps = input.readBoolean()
                     out = output
+                    relay = false
                     onVideo(output)
                     onMain { startVideo(w, h, dpi, fps, bitRate, capFps) }
                 }
@@ -184,6 +185,12 @@ object CarShellServer {
                     touchHole = if (w > 0 && h > 0) android.graphics.Rect(x, y, x + w, y + h) else null
                 }
                 CarShell.OP_FOLLOW_PHONE -> followPhone()
+                CarShell.OP_RELAY_TOUCH -> relay = input.readBoolean()
+                CarShell.OP_CHECK_TOUCH -> {
+                    // A lone CANCEL on the phone's own screen: nothing is touching it, so nothing acts on it.
+                    val ok = canInject(android.view.Display.DEFAULT_DISPLAY)
+                    synchronized(output) { output.writeByte(CarShell.MSG_TOUCH_CHECK); output.writeBoolean(ok); output.flush() }
+                }
                 CarShell.OP_STOP -> onMain { stopVideo() }
                 CarShell.OP_RESTART -> restart(input.readUTF())
                 CarShell.OP_PING -> synchronized(output) { output.writeByte(CarShell.MSG_PONG); output.flush() }
@@ -303,6 +310,8 @@ object CarShellServer {
     // --- input ---
 
     private var downTime = 0L
+    /** The phone refuses our touches: the app plays them through its accessibility service instead. */
+    @Volatile private var relay = false
     /** Where the current gesture goes: display id and the offset to its own coordinates, fixed at touch down. */
     private var touchTarget: Triple<Int, Float, Float>? = null
 
@@ -332,6 +341,13 @@ object CarShellServer {
         }
         val (id, dx, dy) = touchTarget ?: return
         val n = ids.size
+        if (relay) {
+            send {
+                it.writeByte(CarShell.MSG_TOUCH); it.writeInt(id); it.writeInt(action); it.writeByte(n)
+                for (i in 0 until n) { it.writeInt(ids[i]); it.writeFloat(carXs[i] - dx); it.writeFloat(carYs[i] - dy) }
+            }
+            return
+        }
         val props = Array(n) { i -> MotionEvent.PointerProperties().apply { this.id = ids[i]; toolType = MotionEvent.TOOL_TYPE_FINGER } }
         val coords = Array(n) { i ->
             MotionEvent.PointerCoords().apply {
@@ -346,6 +362,7 @@ object CarShellServer {
     }
 
     private fun key(code: Int) {
+        if (relay) return send { it.writeByte(CarShell.MSG_KEY); it.writeInt(code) }
         // Back and the like are for the phone app on screen, if one is.
         val split = if (splitFocused && splitArea != null) splitDisplay?.display?.displayId else null
         val id = split ?: (if (appsArea != null) appsDisplay?.display?.displayId else null) ?: display?.display?.displayId ?: return

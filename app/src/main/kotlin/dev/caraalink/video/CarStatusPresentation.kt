@@ -32,6 +32,8 @@ class CarStatusPresentation(
     /** Car apps mode: the phone apps the home screen offers, and what a tap on one does. */
     private val apps: List<CarApp> = emptyList(),
     private val onOpenApp: (CarApp) -> Unit = {},
+    /** Car apps mode failed because the phone blocks its touches: say what to turn on, not "start Android Auto". */
+    private val touchBlocked: Boolean = false,
 ) : Presentation(context, display), HostedScreen {
 
     private var dashboard: CarDashboard? = null
@@ -59,7 +61,11 @@ class CarStatusPresentation(
         // Everything but the brief "starting" spinner is the car's home screen.
         if (screen != CarScreen.STARTING) {
             val board = when (screen) {
-                CarScreen.WAITING -> CarDashboard(context, R.string.car_waiting_title to R.string.car_waiting_body, menuHint(R.string.menu_start_server), null)
+                CarScreen.WAITING -> if (touchBlocked) {
+                    CarDashboard(context, R.string.car_touch_blocked_title to R.string.car_touch_blocked_body, null, null)
+                } else {
+                    CarDashboard(context, R.string.car_waiting_title to R.string.car_waiting_body, menuHint(R.string.menu_start_server), null)
+                }
                 CarScreen.NOT_RESPONDING -> CarDashboard(
                     context, R.string.car_not_responding_title to R.string.car_not_responding_body,
                     menuHint(R.string.menu_stop_server, R.string.menu_start_server), null,

@@ -102,10 +102,18 @@ class UsbLinkForegroundService : Service() {
             ConnectionPhase.DISCONNECTED, ConnectionPhase.ERROR -> handler.post { btWatch.stop(); musicResume.stop() }
             else -> Unit
         }
+        // "¿Dónde me estacioné?": back in the car the old spot is moot; leaving it, this is where it stays.
+        val streaming = it.phase == ConnectionPhase.STREAMING
+        if (streaming && !wasStreaming) handler.post { ParkedCar.clear(this) }
+        if (!streaming && wasStreaming && (it.phase == ConnectionPhase.DISCONNECTED || it.phase == ConnectionPhase.ERROR)) {
+            handler.post { ParkedCar.save(this) }
+        }
+        if (streaming || it.phase == ConnectionPhase.DISCONNECTED || it.phase == ConnectionPhase.ERROR) wasStreaming = streaming
     }
 
     private val btWatch by lazy { BluetoothAudioWatch(this) }
     private val musicResume by lazy { MusicResume(this) }
+    @Volatile private var wasStreaming = false
 
     // Shouldn't keep running (and showing a notification) indefinitely once
     // actually unplugged from the car -- 30s grace in case it's a brief

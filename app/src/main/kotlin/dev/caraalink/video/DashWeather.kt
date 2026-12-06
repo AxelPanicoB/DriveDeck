@@ -1,7 +1,6 @@
 package dev.caraalink.video
 
 import android.content.Context
-import android.location.Location
 import dev.caraalink.R
 import dev.caraalink.diagnostics.DiagnosticLogger
 import dev.caraalink.aa.NightMode
@@ -26,9 +25,6 @@ object DashWeather {
     @Volatile private var fetchedAt = 0L
     @Volatile private var fetching = false
 
-    /** The car screen's own GPS fix (for its speed): used when the phone has no saved location to give. */
-    @Volatile var fix: Location? = null
-
     /** Last problem written to the log, so a retry every few seconds doesn't flood it. */
     @Volatile private var lastProblem: String? = null
 
@@ -43,7 +39,7 @@ object DashWeather {
         if (!AppSettings.dashWeather(context)) return
         val now = System.currentTimeMillis()
         if (fetching || now - fetchedAt < if (latest == null) RETRY_MS else MAX_AGE_MS) return
-        val where = fix ?: NightMode.lastLocation(context) ?: run {
+        val where = dev.caraalink.service.ParkedCar.fix ?: NightMode.lastLocation(context) ?: run {
             val allowed = context.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED
             problem(context, if (allowed) "no location yet (no GPS fix, none saved on the phone)" else "no location permission")

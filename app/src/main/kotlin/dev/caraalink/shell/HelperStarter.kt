@@ -46,19 +46,21 @@ object HelperStarter {
 
     /**
      * Car apps are running but the phone won't let them be touched (Xiaomi without "USB debugging (Security
-     * settings)"): the car got the normal screen instead. Says which switch to turn on; tapping opens Developer options.
+     * settings)"): the car got the normal screen instead. Asks for DriveDeck's accessibility service, which plays the
+     * touches without that switch; tapping opens Accessibility.
      */
-    fun notifyTouchBlocked(context: Context) {
+    fun notifyTouchBlocked(context: Context, stuck: Boolean = false) {
         val app = context.applicationContext
         val open = android.app.PendingIntent.getActivity(
-            app, 2, android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+            app, 2, android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
             android.app.PendingIntent.FLAG_IMMUTABLE,
         )
-        val text = app.getString(R.string.touch_blocked_body)
+        // stuck: our accessibility service is on in Settings but Android stopped it after a crash.
+        val text = app.getString(if (stuck) R.string.touch_stuck_body else R.string.touch_blocked_body)
         val n = androidx.core.app.NotificationCompat.Builder(app, "usb_link")
             .setSmallIcon(R.drawable.ic_stat_bridge)
-            .setContentTitle(app.getString(R.string.touch_blocked_title))
+            .setContentTitle(app.getString(if (stuck) R.string.touch_stuck_title else R.string.touch_blocked_title))
             .setContentText(text)
             .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open)

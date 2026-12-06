@@ -42,6 +42,14 @@ class DiagnosticLogger(private val context: Context, private val tag: String) {
         log("$direction ($length bytes): $hex | $ascii")
     }
 
+    /**
+     * Like [logBytes], for Android Auto session data: release builds keep only the size, so logs users send in
+     * carry no raw session bytes. Debug builds still dump them.
+     */
+    fun logPayload(direction: String, bytes: ByteArray, length: Int) {
+        if (dev.caraalink.BuildConfig.DEBUG) logBytes(direction, bytes, length) else log("$direction ($length bytes)")
+    }
+
     fun latestLogFile(): File = flushedCurrentFile(context)
 
     /** Builds a share-sheet [Intent] for the current log file. */

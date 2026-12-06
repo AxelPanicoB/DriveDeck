@@ -301,7 +301,7 @@ class AaTlsReceiver(
             }
             total += n
             if (loggedPayload < config.maxLoggedPayloadBytes) {
-                logger.logBytes("RX", buffer, n)
+                logger.logPayload("RX", buffer, n)
                 loggedPayload += n
                 if (loggedPayload >= config.maxLoggedPayloadBytes) {
                     logger.log("--- payload logging cap reached (${config.maxLoggedPayloadBytes}B), counting only")

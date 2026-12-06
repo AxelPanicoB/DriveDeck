@@ -426,7 +426,7 @@ class AaSessionProbe(
                 major = config.versionMajor ?: AaFraming.PROTOCOL_MAJOR,
                 minor = config.versionMinor ?: AaFraming.PROTOCOL_MINOR,
             )
-            logger.logBytes("TX", request, request.size)
+            logger.logPayload("TX", request, request.size)
             output.write(request); output.flush()
 
             val response = readFrame(input)
@@ -744,7 +744,7 @@ class AaSessionProbe(
                 val id = AaFraming.controlMessageId(message.payload)
                 val body = message.payload.copyOfRange(2, message.payload.size)
                 logger.log("MESSAGE ${AaFraming.controlMessageName(id ?: -1)} (${body.size}B, ${message.frames} frame(s))")
-                logger.logBytes("RXBODY", body, minOf(body.size, 256))
+                logger.logPayload("RXBODY", body, minOf(body.size, 256))
                 when (id) {
                     AaFraming.MSG_SERVICE_DISCOVERY_REQUEST -> {
                         decodeDiscoveryRequest(body)
@@ -755,7 +755,7 @@ class AaSessionProbe(
                         phoneMediaAudio = discoveryConfig.phoneMediaAudio
                         val response = AaServiceDiscovery.build(discoveryConfig)
                         logger.log("TX SERVICE_DISCOVERY_RESPONSE ${response.size}B (${AaServiceDiscovery.describe(discoveryConfig)})")
-                        logger.logBytes("TXBODY", response, response.size)
+                        logger.logPayload("TXBODY", response, response.size)
                         channel.sendControlEncrypted(AaFraming.MSG_SERVICE_DISCOVERY_RESPONSE, response)
                     }
                     AaFraming.MSG_PING_REQUEST -> channel.sendControlEncrypted(AaFraming.MSG_PING_RESPONSE, body)
@@ -842,7 +842,7 @@ class AaSessionProbe(
             if (record.isEmpty()) return
             val message = AaFraming.controlMessage(AaFraming.MSG_ENCAPSULATED_SSL, record)
             logger.log("TX ENCAPSULATED_SSL (${record.size}B)")
-            logger.logBytes("TX", record, minOf(record.size, 64))
+            logger.logPayload("TX", record, minOf(record.size, 64))
             output.write(message)
             output.flush()
         }
@@ -1023,7 +1023,7 @@ class AaSessionProbe(
             "RX #$index ch=${AaFraming.channelName(f.channelId)}(${f.channelId}) " +
                 "type=${AaFraming.frameTypeName(f.frameType)} $enc $mtype size=${f.frameSize}$named"
         )
-        if (f.payload.isNotEmpty()) logger.logBytes("RX", f.payload, minOf(f.payload.size, 256))
+        if (f.payload.isNotEmpty()) logger.logPayload("RX", f.payload, minOf(f.payload.size, 256))
     }
 }
 

@@ -96,16 +96,40 @@ private fun devOptionsOn(context: Context): Boolean =
 private fun batteryFree(context: Context): Boolean =
     context.getSystemService(android.os.PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) != false
 
-/** DriveDeck's steps, 1..7, or 8 when all are done. A running helper proves the ones before it. */
-private fun driveDeckStep(context: Context, helperRunning: Boolean): Int = when {
+/**
+ * DriveDeck's steps, 1..8, or 9 when all are done. A running helper proves the ones before it.
+ * [touchBlocked]: the phone refuses the helper's touches (Xiaomi), so step 7 asks for our accessibility service.
+ */
+private fun driveDeckStep(context: Context, helperRunning: Boolean, touchBlocked: Boolean = false): Int = when {
     !permissionsGranted(context) -> 1
     !batteryFree(context) && !AppSettings.batterySkipped(context) -> 2
     !dev.caraalink.service.NowPlaying.hasAccess(context) && !AppSettings.musicSkipped(context) -> 3
-    helperRunning -> if (AppSettings.carConnectedOnce(context)) 8 else 7
+    helperRunning -> when {
+        touchBlocked && !dev.caraalink.service.CarTouchService.enabled(context) -> 7
+        AppSettings.carConnectedOnce(context) -> 9
+        else -> 8
+    }
     !devOptionsOn(context) -> 4
     !dev.caraalink.shell.CarShell.isPaired(context) -> 5
     else -> 6
 }
+
+private fun samsung() = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+
+private fun xiaomi() = Build.MANUFACTURER.equals("xiaomi", ignoreCase = true)
+
+private fun usbDebuggingOn(context: Context): Boolean =
+    Settings.Global.getInt(context.contentResolver, Settings.Global.ADB_ENABLED, 0) == 1
+
+/** Xiaomi's "Autostart" list; the app's info page (which has the switch on HyperOS) when that screen is missing. */
+private fun openAutostart(context: Context) {
+    val list = Intent().setComponent(android.content.ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"))
+    if (!context.open(list)) {
+        context.open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+    }
+}
+
+private fun Context.open(intent: Intent) = runCatching { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
 
 @Composable
 fun SetupScreen(onDone: () -> Unit, onOpenNearby: () -> Unit) {
@@ -135,15 +159,21 @@ private fun DriveDeckSetup(onDone: () -> Unit, onUseAa: () -> Unit) {
     var requested by rememberSaveable { mutableStateOf(false) }
     var starting by remember { mutableStateOf(false) }
     var startError by remember { mutableStateOf<String?>(null) }
+    /** Whether the phone refuses the helper's touches; asked once the helper runs, null until then. */
+    var touchBlocked by remember { mutableStateOf<Boolean?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            SetupReturn.stop(context)
             while (true) {
                 val running = withContext(Dispatchers.IO) { dev.caraalink.shell.CarShell.isRunning(context) }
-                step = driveDeckStep(context, running)
-                if (step == 8) {
+                if (running && touchBlocked == null) {
+                    touchBlocked = withContext(Dispatchers.IO) { dev.caraalink.shell.CarShell.touchAllowed(context) }?.not()
+                }
+                step = driveDeckStep(context, running, touchBlocked == true)
+                if (step == 9) {
                     AppSettings.setSetupComplete(context, true)
                     onDone()
                     return@repeatOnLifecycle
@@ -179,6 +209,7 @@ private fun DriveDeckSetup(onDone: () -> Unit, onUseAa: () -> Unit) {
                 StepCard(1, step, R.string.dd_setup_perm_title, R.string.dd_setup_perm_body) {
                     GlowButton(stringResource(R.string.setup_perm_button), {
                         if (requested) {
+                            SetupReturn.watch(context, "permissions", ::permissionsGranted)
                             context.startActivity(
                                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -205,6 +236,7 @@ private fun DriveDeckSetup(onDone: () -> Unit, onUseAa: () -> Unit) {
                 StepCard(3, step, R.string.dd_setup_music_title, R.string.dd_setup_music_body) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         GlowButton(stringResource(R.string.dd_setup_music_button), {
+                            SetupReturn.watch(context, "notification access") { dev.caraalink.service.NowPlaying.hasAccess(it) }
                             val me = dev.caraalink.service.NowPlaying.component(context)
                             val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
                                 .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, me.flattenToString())
@@ -219,17 +251,38 @@ private fun DriveDeckSetup(onDone: () -> Unit, onUseAa: () -> Unit) {
                 }
                 StepCard(4, step, R.string.dd_setup_dev_title, R.string.dd_setup_dev_body) {
                     GlowButton(stringResource(R.string.dd_setup_dev_button), {
+                        SetupReturn.watch(context, "developer options", ::devOptionsOn)
                         runCatching { context.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) }
                     })
                 }
                 StepCard(5, step, R.string.dd_setup_pair_title, R.string.dd_setup_pair_body) {
-                    GlowButton(stringResource(R.string.dd_setup_pair_button), { dev.caraalink.shell.CarShellPairing.begin(context) })
+                    Column {
+                        // Samsung's Auto Blocker turns debugging off and greys it out.
+                        if (samsung()) {
+                            Text(stringResource(R.string.dd_setup_samsung_blocker), style = MaterialTheme.typography.bodySmall, color = Dash.Amber)
+                            Spacer(Modifier.height(8.dp))
+                        }
+                        GlowButton(stringResource(R.string.dd_setup_pair_button), {
+                            SetupReturn.watch(context, "pairing") { dev.caraalink.shell.CarShell.isPaired(it) }
+                            dev.caraalink.shell.CarShellPairing.begin(context)
+                        })
+                    }
                 }
                 StepCard(6, step, R.string.dd_setup_start_title, R.string.dd_setup_start_body) {
                     Column {
                         if (dev.caraalink.shell.CarShell.needsLocal(context)) {
                             Text(stringResource(if (android.os.Build.VERSION.SDK_INT == android.os.Build.VERSION_CODES.R) R.string.dd_setup_start_android11 else R.string.dd_setup_start_usb), style = MaterialTheme.typography.bodySmall, color = Dash.Amber)
                             Spacer(Modifier.height(8.dp))
+                        } else {
+                            // Wireless debugging needs Wi-Fi; by cable in the car there's none, unless USB debugging is on before starting.
+                            Text(stringResource(R.string.dd_setup_start_cable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TextButton(onClick = {
+                                SetupReturn.watch(context, "usb debugging", ::usbDebuggingOn)
+                                context.open(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+                            }) {
+                                Text(stringResource(R.string.dd_setup_start_cable_button))
+                            }
+                            Spacer(Modifier.height(4.dp))
                         }
                         GlowButton(stringResource(if (starting) R.string.settings_car_apps_starting else R.string.settings_car_apps_start), startHelper)
                         startError?.let {
@@ -239,7 +292,32 @@ private fun DriveDeckSetup(onDone: () -> Unit, onUseAa: () -> Unit) {
                         }
                     }
                 }
-                StepCard(7, step, R.string.dd_setup_car_title, R.string.dd_setup_car_body, action = null)
+                if (touchBlocked == true) {
+                    StepCard(7, step, R.string.dd_setup_touch_title, R.string.dd_setup_touch_body) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            GlowButton(stringResource(R.string.dd_setup_touch_button), {
+                                SetupReturn.watch(context, "accessibility") { dev.caraalink.service.CarTouchService.enabled(it) }
+                                context.open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                            })
+                            Spacer(Modifier.height(8.dp))
+                            Text(stringResource(R.string.dd_setup_touch_restricted), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TextButton(onClick = {
+                                context.open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+                            }) { Text(stringResource(R.string.dd_setup_touch_app_info)) }
+                        }
+                    }
+                }
+                StepCard(
+                    if (touchBlocked == true) 8 else 7, if (touchBlocked == true || step < 7) step else step - 1,
+                    R.string.dd_setup_car_title, R.string.dd_setup_car_body,
+                    // Xiaomi keeps apps from starting after a restart unless allowed: then DriveDeck can't bring the car apps back by itself.
+                    action = if (!xiaomi()) null else ({
+                        Column {
+                            Text(stringResource(R.string.dd_setup_autostart), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TextButton(onClick = { openAutostart(context) }) { Text(stringResource(R.string.dd_setup_autostart_button)) }
+                        }
+                    }),
+                )
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         TextButton(onClick = onUseAa) { Text(stringResource(R.string.dd_setup_use_aa)) }

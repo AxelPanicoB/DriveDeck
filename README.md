@@ -38,13 +38,22 @@ Descarga **DriveDeck.apk** de la [última versión](../../releases/latest). Al a
 - Un cable USB de datos.
 - Wi‑Fi (o el hotspot de otro celular) para encender el "ayudante" la primera vez y después de reiniciar el celular.
 
+## ¿Funciona en mi carro?
+
+DriveDeck usa la misma conexión con el carro que AA Bridge, así que debería funcionar en las mismas pantallas con QDLink o CarbitLink. Usuarios de AA Bridge las han reportado en carros **Geely, Chery, Changan, BAIC y Livan**.
+
+- **Probado con DriveDeck:** Geely Emgrand 2025 (QDLink).
+- **En los demás:** la conexión y Android Auto deberían ir igual. Lo nuevo de DriveDeck (apps del carro, pantalla dividida, tablero) se acomoda al tamaño de cada pantalla, pero solo se ha probado en el Emgrand.
+
+¿Lo probaste en otro carro? Abre un [issue](../../issues) con tu carro, tu celular y cómo te fue, y lo agregamos a la lista.
+
 ## Cómo se usa
 
 1. Instala DriveDeck y ábrelo. Un asistente te guía paso a paso: permisos, acceso a notificaciones (para la música y los mensajes) y encender el ayudante.
 2. Conecta el celular al carro con el cable USB. Si el celular pregunta, elige DriveDeck y "Siempre".
 3. La pantalla del carro muestra DriveDeck. Las apps corren en tu celular.
 
-Si reinicias el celular, abre DriveDeck y vuelve a encender el ayudante (con Wi‑Fi o el hotspot).
+Si reinicias el celular, el ayudante vuelve a encenderse solo en cuanto haya Wi‑Fi (en Xiaomi, permite el «Inicio automático» de DriveDeck).
 
 ## Límites conocidos
 

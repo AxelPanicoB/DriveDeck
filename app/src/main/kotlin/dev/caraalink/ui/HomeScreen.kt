@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -221,6 +222,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             if (state == HomeState.NOT_FOUND) {
                 connection.suggestion?.let { found -> Spacer(Modifier.height(18.dp)); SuggestionTile(found.name) { startWireless(context, found.address, found.name) } }
             }
+            if (!carConnected) ParkedTile(connection)
             Spacer(Modifier.height(24.dp))
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -363,6 +365,47 @@ fun SendLogsLink() {
 }
 
 /** A device with the remembered car's name, one tap away. */
+/** "¿Dónde me estacioné?": where the car was left, with walking directions; read again whenever the link changes. */
+@Composable
+private fun ParkedTile(connection: ConnectionSnapshot) {
+    val context = LocalContext.current
+    var spot by remember(connection.phase) { mutableStateOf(dev.caraalink.service.ParkedCar.get(context)) }
+    val s = spot ?: return
+    val ago = android.text.format.DateUtils.getRelativeTimeSpanString(
+        s.at, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS,
+    ).toString()
+    Spacer(Modifier.height(18.dp))
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Dash.Tile)
+            .border(1.dp, Dash.Blue.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            .padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_car), contentDescription = null, tint = Dash.Blue)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.parked_title), color = Dash.Text, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.parked_when, ago), color = Dash.Muted, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = { dev.caraalink.service.ParkedCar.clear(context); spot = null }) {
+                Text(stringResource(R.string.parked_hide), color = Dash.Muted)
+            }
+            Spacer(Modifier.width(6.dp))
+            TextButton(onClick = {
+                runCatching { context.startActivity(dev.caraalink.service.ParkedCar.directions(context, s).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }) {
+                Text(stringResource(R.string.parked_go), color = Dash.Blue, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
 @Composable
 private fun SuggestionTile(name: String, onClick: () -> Unit) {
     Row(

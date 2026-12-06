@@ -39,6 +39,8 @@ class RemoteCarEncoder(
                 onDisplay = { id = it; got.countDown() },
                 onFrame = onFrame,
                 onLog = { if (it == CarShell.INPUT_BLOCKED) blocked = true; log("helper: $it") },
+                onTouch = { display, action, ids, xs, ys -> played(dev.caraalink.service.CarTouchService.instance)?.touch(display, action, ids, xs, ys) },
+                onKey = { code -> if (code == android.view.KeyEvent.KEYCODE_BACK) played(dev.caraalink.service.CarTouchService.instance)?.back() },
             )
             got.countDown()
         }, "car-shell-read").start()
@@ -49,8 +51,24 @@ class RemoteCarEncoder(
         }
         // The helper says so before the display, on the same stream: already known here.
         if (blocked) {
-            c.close()
-            throw TouchBlocked()
+            // DriveDeck's accessibility service can play the touches instead, without the phone's permission.
+            val touch = dev.caraalink.service.CarTouchService
+            if (touch.supported && touch.enabled(context)) {
+                // On in Settings isn't enough: after DriveDeck crashes, Android leaves the service off
+                // ("Not working") until the driver turns it off and on. A car screen nobody can touch is worse.
+                repeat(30) { if (touch.instance == null) Thread.sleep(100) }
+                if (touch.instance == null) {
+                    log("accessibility on in Settings but not running (crashed earlier?): using the normal car screen")
+                    c.close()
+                    throw TouchBlocked(stuck = true)
+                }
+                log("touch through accessibility")
+                c.relayTouch(true)
+                viaAccessibility = true
+            } else {
+                c.close()
+                throw TouchBlocked()
+            }
         }
         // The new display reaches this process's DisplayManager a moment later.
         val dm = context.getSystemService(DisplayManager::class.java)
@@ -62,8 +80,18 @@ class RemoteCarEncoder(
         error("car display $id not visible to the app")
     }
 
+    /** Touches go through DriveDeck's accessibility service, since the phone refuses the helper's. */
+    @Volatile var viaAccessibility = false
+        private set
+    private var missed = 0
+
+    /** [service], or null with a note in the log (a few times) when it isn't connected. */
+    private fun played(service: dev.caraalink.service.CarTouchService?) = service.also {
+        if (it == null && missed++ < 3) log("touch dropped: accessibility service not connected")
+    }
+
     /** The phone refuses our touches (Xiaomi: "USB debugging (Security settings)" off). Trying again won't help. */
-    class TouchBlocked : Exception("the phone blocks touches from the car")
+    class TouchBlocked(val stuck: Boolean = false) : Exception("the phone blocks touches from the car")
 
     val alive: Boolean get() = client?.closed == false
 

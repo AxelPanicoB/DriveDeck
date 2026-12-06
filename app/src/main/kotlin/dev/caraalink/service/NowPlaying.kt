@@ -22,13 +22,50 @@ class NowPlayingListener : NotificationListenerService() {
     override fun onListenerDisconnected() { CarNotices.connected = false }
 
     override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification, rankingMap: RankingMap?) {
+        runCatching { NavNotice.posted(this, sbn) }
         val listener = CarNotices.listener ?: return
         runCatching { CarNotices.from(this, sbn, rankingMap) }.getOrNull()?.let(listener)
     }
 
     override fun onNotificationRemoved(sbn: android.service.notification.StatusBarNotification) {
         CarNotices.forget(sbn.key)
+        NavNotice.removed(sbn.key)
         CarNotices.removed?.invoke(sbn.key)
+    }
+}
+
+/**
+ * The next turn while Google Maps or Waze navigates on the phone, from the
+ * notification they keep up meanwhile (what a watch shows): for the car
+ * dashboard. Kept in memory only, never logged: it names streets.
+ */
+object NavNotice {
+    /** [title]: usually the distance or the turn; [text]: the street; [arrow]: the app's turn picture. */
+    data class Step(val title: String, val text: String, val arrow: android.graphics.drawable.Drawable?, val packageName: String)
+
+    private val APPS = setOf("com.google.android.apps.maps", "com.waze")
+
+    @Volatile var current: Step? = null
+        private set
+    @Volatile private var key: String? = null
+
+    fun posted(context: Context, sbn: android.service.notification.StatusBarNotification) {
+        if (sbn.packageName !in APPS) return
+        val n = sbn.notification
+        if (n.category != android.app.Notification.CATEGORY_NAVIGATION && !sbn.isOngoing) return
+        val title = n.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        val text = n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        if (title.isEmpty() && text.isEmpty()) return
+        val arrow = runCatching { n.getLargeIcon()?.loadDrawable(context) }.getOrNull()
+        key = sbn.key
+        current = Step(title, text, arrow, sbn.packageName)
+    }
+
+    fun removed(key: String) {
+        if (key == this.key) {
+            this.key = null
+            current = null
+        }
     }
 }
 
@@ -145,15 +182,22 @@ object NowPlaying {
 
     private fun title(c: MediaController) = c.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() }
 
-    /** The playing session, else the first one with a song; null without access. */
+    /**
+     * The playing session, else the first one with a song, else the app of the last song heard (a paused
+     * Spotify stops announcing its song), else one that ever played; null without access or when only
+     * idle ones are left. Never just the first session: an idle one (Amazon Music, never played) took Play
+     * while Spotify sat paused or had no session yet; a media key reaches the last player instead.
+     */
     private fun controller(context: Context): MediaController? {
         if (!hasAccess(context)) return null
         val sessions = runCatching {
             context.getSystemService(MediaSessionManager::class.java)?.getActiveSessions(component(context))
         }.getOrNull() ?: return null
+        val lastApp = (last ?: saved(context))?.packageName
         return sessions.firstOrNull { playing(it) && title(it) != null }
             ?: sessions.firstOrNull { title(it) != null }
-            ?: sessions.firstOrNull()
+            ?: sessions.firstOrNull { it.packageName == lastApp }
+            ?: sessions.firstOrNull { (it.playbackState?.state ?: PlaybackState.STATE_NONE) != PlaybackState.STATE_NONE }
     }
 
     fun current(context: Context): Track? {
@@ -194,6 +238,13 @@ object NowPlaying {
         return Track(title, p.getString("artist", null), false, pkg).also { last = it }
     }
 
+    /** Plays the music app (never pauses it, unlike PLAY_PAUSE). Returns which session got it, for the log. */
+    fun play(context: Context): String {
+        val c = controller(context) ?: return key(context, KeyEvent.KEYCODE_MEDIA_PLAY)
+        c.transportControls.play()
+        return "session ${c.packageName}"
+    }
+
     /**
      * Presses a media button. With notification access it talks to the
      * player's own session (what Spotify actually obeys); without it, a
@@ -215,10 +266,15 @@ object NowPlaying {
             Button.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
             Button.PLAY_PAUSE -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
         }
+        return key(context, code)
+    }
+
+    /** A media key, for whichever player Android picks (the last one that played): no session to talk to. */
+    private fun key(context: Context, code: Int): String {
         val audio = context.getSystemService(AudioManager::class.java) ?: return "no audio service"
         val now = SystemClock.uptimeMillis()
         audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0))
         audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0))
-        return "media key (no notification access)"
+        return if (hasAccess(context)) "media key (no session playing)" else "media key (no notification access)"
     }
 }

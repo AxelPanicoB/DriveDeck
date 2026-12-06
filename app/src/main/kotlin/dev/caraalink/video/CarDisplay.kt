@@ -53,6 +53,9 @@ class CarDisplay(
     private var presentation: Dialog? = null
     /** Car apps mode: our car screen with the rail, the apps area and the home column. */
     private var home: CarHome? = null
+
+    /** A touch from the car, anywhere on its screen: keeps the screen saver away. */
+    fun touched() { home?.touched() }
     /** Car apps mode: opens as soon as the apps area is up. */
     private var pendingApp: CarApp? = null
     @Volatile var mode = Mode.STATUS
@@ -60,6 +63,8 @@ class CarDisplay(
     /** Last status screen shown; stays put while Android Auto is on screen. */
     @Volatile var screen = CarScreen.STARTING
         private set
+    /** This connection: the phone refused car apps mode's touches (Xiaomi's security switch), so the car says that instead of asking for Android Auto. */
+    @Volatile var touchBlocked = false
     private var touchDownAt = 0L
 
     /** Point the car display at a (new) encoder surface of [w]x[h]. */
@@ -190,7 +195,7 @@ class CarDisplay(
                 else -> {
                     mode = Mode.STATUS
                     val apps = if (appLauncher != null && external != null) CarApps.load(context) else emptyList()
-                    CarStatusPresentation(context, display, screen, onOpenAa, apps = apps, onOpenApp = { openApp(it) })
+                    CarStatusPresentation(context, display, screen, onOpenAa, apps = apps, onOpenApp = { openApp(it) }, touchBlocked = touchBlocked)
                 }
             }.also { p ->
                 // Car apps mode: Android won't take our presentations on the helper's display,

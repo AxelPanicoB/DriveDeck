@@ -155,6 +155,11 @@ object AppSettings {
 
     fun setNightDim(context: Context, on: Boolean) = prefs(context).edit().putBoolean("night_dim", on).apply()
 
+    /** Car apps home: a dark clock after a while untouched and parked; a tap brings the screen back. */
+    fun screenSaver(context: Context): Boolean = prefs(context).getBoolean("screen_saver", true)
+
+    fun setScreenSaver(context: Context, on: Boolean) = prefs(context).edit().putBoolean("screen_saver", on).apply()
+
     fun setDashWeather(context: Context, on: Boolean) =
         prefs(context).edit().putBoolean("dash_weather", on).apply()
 

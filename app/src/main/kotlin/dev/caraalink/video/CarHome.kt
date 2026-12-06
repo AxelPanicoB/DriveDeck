@@ -102,6 +102,7 @@ class CarHome(
     private val tick = object : Runnable {
         override fun run() {
             refresh()
+            saverTick()
             main.postDelayed(this, TICK_MS)
         }
     }
@@ -221,13 +222,14 @@ class CarHome(
     @SuppressLint("MissingPermission")
     private fun setMode(app: Boolean) {
         closeDrawer()
+        dropSaver()
         appMode = app
         if (!app) splitOn = false
         columnView.visibility = if (app) View.GONE else View.VISIBLE
         layoutPanes()
         bottomButton.text = if (app) "⌂" else "▦"
-        dev.caraalink.service.CarNotices.listener = { n -> main.post { onNotice(n) } }
-        dev.caraalink.service.CarNotices.removed = { key -> main.post { if (key == shownKey) dropNotice() } }
+        dev.caraalink.service.CarNotices.listener = noticeListener
+        dev.caraalink.service.CarNotices.removed = noticeRemoved
         dev.caraalink.service.CarNotices.wake(context)
         if (!running) {
             if (!resumed) {
@@ -256,19 +258,128 @@ class CarHome(
         closeDrawer()
         dropNotice()
         dropMusicPicker()
-        dev.caraalink.service.CarNotices.listener = null
-        dev.caraalink.service.CarNotices.removed = null
-        tts?.shutdown()
-        tts = null
-        recognizer?.destroy()
-        recognizer = null
+        dropSaver()
+        // Only ours: the dashboard may have taken them over already.
+        if (dev.caraalink.service.CarNotices.listener === noticeListener) dev.caraalink.service.CarNotices.listener = null
+        if (dev.caraalink.service.CarNotices.removed === noticeRemoved) dev.caraalink.service.CarNotices.removed = null
+        voice.release()
+    }
+
+    // --- screen saver ---
+
+    /** Last touch on the car screen, anywhere (the map and the apps included). */
+    private var touchedAt = SystemClock.elapsedRealtime()
+    private var speedKmh = 0f
+    private var saver: View? = null
+    private var saverClock: TextView? = null
+    private var saverDate: TextView? = null
+    private var saverInfo: TextView? = null
+    private var saverMovedAt = 0L
+
+    /** Every touch from the car, wherever it goes. */
+    fun touched() = main.post { touchedAt = SystemClock.elapsedRealtime() }
+
+    /**
+     * Parked, on the map home, nothing open over it and the screen untouched a while: a dark clock instead. The
+     * car's own sleep still decides when its screen goes off; this only keeps a bright map from glaring until then.
+     */
+    private fun saverTick() {
+        if (saver != null) return updateSaver()
+        if (!AppSettings.screenSaver(context) || appMode || drawer != null || notice != null || musicPicker != null) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - touchedAt < SAVER_IDLE_MS) return
+        // Moving with a recent fix: the map matters.
+        if (now - lastFix < SAVER_FIX_MS && speedKmh > SAVER_MAX_KMH) return
+        logger.log("screen saver on (untouched ${(now - touchedAt) / 60_000} min)")
+        val clock = label("", 120f, TEXT, bold = true)
+        val date = label("", 24f, MUTED)
+        val info = oneLine(label("", 18f, MUTED))
+        val column = LinearLayout(ui).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(clock)
+            addView(date)
+            addView(info, LinearLayout.LayoutParams(dp(520), ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(18) })
+        }
+        val page = FrameLayout(ui).apply {
+            setBackgroundColor(Color.BLACK)
+            isClickable = true
+            setOnClickListener {
+                logger.log("screen saver off (tap)")
+                dropSaver()
+            }
+            addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        }
+        root.addView(page, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        saver = page; saverClock = clock; saverDate = date; saverInfo = info
+        saverMovedAt = 0L
+        // Its touches are ours: a tap wakes the screen instead of landing on the map underneath.
+        page.post { if (saver === page) onTouchHole(Rect(0, 0, root.width, root.height)) }
+        updateSaver()
+    }
+
+    private fun updateSaver() {
+        val now = System.currentTimeMillis()
+        saverClock?.text = android.text.format.DateFormat.getTimeFormat(ui).format(java.util.Date(now))
+        saverDate?.text = android.text.format.DateUtils.formatDateTime(ui, now,
+            android.text.format.DateUtils.FORMAT_SHOW_WEEKDAY or android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_NO_YEAR)
+        val status = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = status?.let {
+            val l = it.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val sc = it.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+            if (l >= 0 && sc > 0) l * 100 / sc else null
+        }
+        val song = runCatching { NowPlaying.current(context) }.getOrNull()?.takeIf { it.playing }
+        val parts = listOfNotNull(level?.let { "🔋 $it%" }, song?.let { "♪ " + listOfNotNull(it.title, it.artist).joinToString(" · ") })
+        val line = parts.joinToString("   ")
+        saverInfo?.let { if (it.text.toString() != line) it.text = line }
+        // A small drift every minute, so nothing sits on the same pixels for hours.
+        val moved = SystemClock.elapsedRealtime()
+        if (moved - saverMovedAt > SAVER_MOVE_MS) {
+            saverMovedAt = moved
+            (saverClock?.parent as? View)?.apply {
+                translationX = ((-SAVER_DRIFT_DP..SAVER_DRIFT_DP).random()).let { dp(it).toFloat() }
+                translationY = ((-SAVER_DRIFT_DP..SAVER_DRIFT_DP).random()).let { dp(it).toFloat() }
+            }
+        }
+    }
+
+    private fun dropSaver() {
+        val page = saver ?: return
+        saver = null; saverClock = null; saverDate = null; saverInfo = null
+        touchedAt = SystemClock.elapsedRealtime()
+        (page.parent as? ViewGroup)?.removeView(page)
+        if (notice == null) onTouchHole(null)
+        musicPickerTouch()
     }
 
     // --- notices from the phone ---
 
     private var notice: View? = null
-    private var tts: android.speech.tts.TextToSpeech? = null
     private val dropNoticeLater = Runnable { dropNotice() }
+    private val noticeListener: (dev.caraalink.service.CarNotices.Notice) -> Unit = { n -> main.post { onNotice(n) } }
+    private val noticeRemoved: (String) -> Unit = { key -> main.post { if (key == shownKey) dropNotice() } }
+
+    private val voice = CarVoice(context, ui, logger, object : CarVoice.Host {
+        override fun showCard(title: String, text: String, ms: Long, actions: List<Pair<String, () -> Unit>>) =
+            this@CarHome.showCard(title, text, R.drawable.ic_mic, ms, actions)
+        override fun dropCard() = dropNotice()
+        override fun hearing(text: String) { cardText?.text = text }
+        override fun openApp(app: CarApp) = openCounted(app)
+        override fun refresh() = this@CarHome.refresh()
+        override fun askPermissions(needed: Array<String>) {
+            // The question shows on the car screen itself: answer there, then say it again.
+            CarHostActivity.on(display.displayId)?.requestPermissions(needed, 7)
+        }
+        override fun phoneLaunch() = onAssistant()
+    })
+
+    /** Reads [n] aloud, keeping its card up a while longer. */
+    private fun readAloud(n: dev.caraalink.service.CarNotices.Notice) {
+        main.removeCallbacks(dropNoticeLater)
+        main.postDelayed(dropNoticeLater, NOTICE_MS)
+        voice.readAloud(n)
+    }
 
     private fun onNotice(n: dev.caraalink.service.CarNotices.Notice) {
         if (!running) return
@@ -355,12 +466,12 @@ class CarHome(
                     openCounted(app)
                 }
             }
-            if (n.reply != null) action("🎤 " + ui.getString(R.string.car_notice_reply)) { replyByVoice(n) }
+            if (n.reply != null) action("🎤 " + ui.getString(R.string.car_notice_reply)) { voice.replyByVoice(n) }
             action("🔊 " + ui.getString(R.string.car_notice_read), strong = true) { readAloud(n) }
         }
         card.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
 
-        if (!ask) lastNotice = n
+        if (!ask) voice.lastNotice = n
         placeCard(card, if (ask) NOTICE_MS * 2 else NOTICE_MS)
     }
 
@@ -371,29 +482,6 @@ class CarHome(
         if (notice != null) onTouchHole(null)
         notice = null
         musicPickerTouch()
-    }
-
-    /** Reads the message out loud, through the car's speakers like the rest of the phone's sound. */
-    private fun readAloud(n: dev.caraalink.service.CarNotices.Notice) {
-        main.removeCallbacks(dropNoticeLater)
-        main.postDelayed(dropNoticeLater, NOTICE_MS)
-        val say = ui.getString(R.string.car_notice_spoken, n.title.ifEmpty { n.app }, n.text)
-        logger.log("notice: reading aloud")
-        val ready = tts
-        if (ready != null) {
-            ready.speak(say, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "notice")
-            return
-        }
-        var engine: android.speech.tts.TextToSpeech? = null
-        engine = android.speech.tts.TextToSpeech(context) { status ->
-            if (status == android.speech.tts.TextToSpeech.SUCCESS) {
-                engine?.language = java.util.Locale.getDefault()
-                engine?.speak(say, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "notice")
-            } else {
-                logger.log("notice: no voice to read with ($status)")
-            }
-        }
-        tts = engine
     }
 
     // --- night ---
@@ -413,222 +501,9 @@ class CarHome(
         }
     }
 
-    // --- voice commands ---
-
-    private var recognizer: android.speech.SpeechRecognizer? = null
-    private var lastNotice: dev.caraalink.service.CarNotices.Notice? = null
-
-    /**
-     * The mic on the rail: says what to do ("abre Spotify", "navega a casa", "siguiente canción", "lee el mensaje")
-     * and it happens on the car. Long press, or a phone without speech recognition: Gemini instead.
-     */
-    private fun listen() {
-        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(context)) return openAssistant()
-        hear(ui.getString(R.string.car_voice_listening), ui.getString(R.string.car_voice_examples)) { command(it) }
-    }
-
-    /** Listens once, showing [title] and [hint] meanwhile, and hands over what was said. */
-    private fun hear(title: String, hint: String, onText: (String) -> Unit) {
-        logger.log("voice: listening")
-        val r = recognizer ?: android.speech.SpeechRecognizer.createSpeechRecognizer(context).also { recognizer = it }
-        showCard(title, hint, R.drawable.ic_mic)
-        r.setRecognitionListener(object : android.speech.RecognitionListener {
-            override fun onReadyForSpeech(params: android.os.Bundle?) = Unit
-            override fun onBeginningOfSpeech() = Unit
-            override fun onRmsChanged(rmsdB: Float) = Unit
-            override fun onBufferReceived(buffer: ByteArray?) = Unit
-            override fun onEndOfSpeech() = Unit
-            override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
-            override fun onPartialResults(partial: android.os.Bundle?) {
-                heard(partial)?.let { cardText?.text = "“$it”" }
-            }
-            override fun onResults(results: android.os.Bundle?) {
-                val said = heard(results)
-                if (said == null) showCard(ui.getString(R.string.car_voice_missed), ui.getString(R.string.car_voice_examples), R.drawable.ic_mic, NOTICE_MS / 2)
-                else onText(said)
-            }
-            override fun onError(error: Int) {
-                logger.log("voice: error $error")
-                showCard(ui.getString(R.string.car_voice_missed), ui.getString(R.string.car_voice_examples), R.drawable.ic_mic, NOTICE_MS / 2)
-            }
-        })
-        runCatching {
-            r.startListening(Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, java.util.Locale.getDefault().toLanguageTag()))
-        }.onFailure {
-            logger.log("voice: can't listen ($it), Gemini instead")
-            dropNotice()
-            openAssistant()
-        }
-    }
-
-    private fun heard(bundle: android.os.Bundle?) =
-        bundle?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.takeIf { it.isNotBlank() }
-
-    /** Does what was said. */
-    private fun command(said: String) {
-        val p = plain(said)
-        logger.log("voice: \"$said\"")
-        fun after(vararg starts: String) = starts.firstOrNull { p.startsWith("$it ") }?.let { p.removePrefix("$it ").trim() }
-        val playing = runCatching { NowPlaying.current(context)?.playing }.getOrNull() == true
-        fun media(button: NowPlaying.Button, done: Int) {
-            NowPlaying.press(context, button)
-            showCard(ui.getString(done), "“$said”", R.drawable.ic_mic, NOTICE_MS / 3)
-            main.postDelayed({ refresh() }, 500)
-        }
-        val callee = after("llama a", "llamar a", "llamale a", "marca a", "marcale a", "call")
-        val destination = after("navega a", "navegar a", "llevame a", "ir a", "vamos a", "como llego a", "navigate to", "take me to")
-        val toOpen = after("abre", "abrir", "abreme", "inicia", "open", "pon", "ponme")
-        when {
-            Regex("\\b(siguiente|salta|next|skip)\\b").containsMatchIn(p) -> media(NowPlaying.Button.NEXT, R.string.car_voice_next)
-            Regex("\\b(anterior|previous|regresa la cancion)\\b").containsMatchIn(p) -> media(NowPlaying.Button.PREVIOUS, R.string.car_voice_previous)
-            Regex("\\b(pausa|pausar|deten|detener|para la musica|pause|stop)\\b").containsMatchIn(p) ->
-                if (playing) media(NowPlaying.Button.PLAY_PAUSE, R.string.car_voice_paused) else dropNotice()
-            Regex("^(reproduce|continua|play|resume|pon (la )?musica)\\b").containsMatchIn(p) ->
-                if (!playing) media(NowPlaying.Button.PLAY_PAUSE, R.string.car_voice_playing) else dropNotice()
-            callee != null && callee.isNotEmpty() -> call(callee, said)
-            destination != null && destination.isNotEmpty() -> navigate(destination)
-            Regex("\\b(responde|responder|contesta|contestar|reply)\\b").containsMatchIn(p) -> {
-                val n = lastNotice?.takeIf { it.reply != null }
-                if (n != null) replyByVoice(n)
-                else showCard(ui.getString(R.string.car_voice_no_message), "“$said”", R.drawable.ic_mic, NOTICE_MS / 2)
-            }
-            Regex("\\b(lee|leer|leeme|read)\\b").containsMatchIn(p) -> {
-                val n = lastNotice
-                if (n != null) { dropNotice(); readAloud(n) }
-                else showCard(ui.getString(R.string.car_voice_no_message), "“$said”", R.drawable.ic_mic, NOTICE_MS / 2)
-            }
-            else -> {
-                val name = toOpen ?: p
-                val all = CarApps.loadAll(context)
-                val app = all.firstOrNull { plain(it.label) == name } ?: all.firstOrNull { plain(it.label).startsWith(name) }
-                    ?: all.firstOrNull { name.length >= 3 && plain(it.label).contains(name) }
-                    ?: all.firstOrNull { plain(it.label).length >= 3 && name.contains(plain(it.label)) }
-                if (app != null) {
-                    showCard(ui.getString(R.string.car_voice_opening, app.label), "“$said”", R.drawable.ic_mic, NOTICE_MS / 3)
-                    openCounted(app)
-                } else {
-                    showCard(ui.getString(R.string.car_voice_unknown), "“$said” · " + ui.getString(R.string.car_voice_gemini_hint), R.drawable.ic_mic, NOTICE_MS)
-                }
-            }
-        }
-    }
-
-    /** "Llama a …": the contact by that name, with a few seconds to cancel before it dials. */
-    private fun call(who: String, said: String) {
-        val needed = arrayOf(android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.CALL_PHONE)
-        if (needed.any { context.checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }) {
-            logger.log("voice: asking for contacts and calls")
-            // The question shows on the car screen itself: answer there, then say it again.
-            val host = CarHostActivity.on(display.displayId)
-            if (host != null) host.requestPermissions(needed, 7)
-            showCard(ui.getString(R.string.car_call_permission), "“$said”", R.drawable.ic_mic, NOTICE_MS)
-            return
-        }
-        val found = findContact(who)
-        if (found == null) {
-            showCard(ui.getString(R.string.car_call_not_found, who), "“$said”", R.drawable.ic_mic, NOTICE_MS / 2)
-            return
-        }
-        val (name, number) = found
-        logger.log("voice: calling a contact")
-        val dial = Runnable {
-            dropNotice()
-            runCatching {
-                // On the phone's screen: the car shows the call itself, over Bluetooth.
-                val onPhone = android.app.ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle()
-                context.startActivity(Intent(Intent.ACTION_CALL, android.net.Uri.fromParts("tel", number, null))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), onPhone)
-            }.onFailure { logger.log("voice: call failed: $it") }
-        }
-        showCard(
-            ui.getString(R.string.car_call_calling, name), number, R.drawable.ic_mic, CALL_DELAY_MS + 1_000,
-            actions = listOf(
-                ui.getString(R.string.car_call_cancel) to { main.removeCallbacks(dial); dropNotice() },
-                ui.getString(R.string.car_call_now) to { main.removeCallbacks(dial); dial.run() },
-            ),
-        )
-        main.postDelayed(dial, CALL_DELAY_MS)
-    }
-
-    /** The best match for [spoken] among the phone's contacts with a number: (name, number). */
-    private fun findContact(spoken: String): Pair<String, String>? {
-        // "Llama a mi amor": the contact is "Amor".
-        val want = plain(spoken).removePrefix("mi ").removePrefix("mis ").trim()
-        val rows = mutableListOf<Triple<String, String, Boolean>>()
-        runCatching {
-            context.contentResolver.query(
-                android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                arrayOf(
-                    android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                    android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER,
-                    android.provider.ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY,
-                ),
-                null, null, null,
-            )?.use { c ->
-                while (c.moveToNext()) {
-                    val name = c.getString(0) ?: continue
-                    val number = c.getString(1) ?: continue
-                    rows += Triple(name, number, c.getInt(2) != 0)
-                }
-            }
-        }.onFailure { logger.log("voice: contacts unreadable: $it") }
-        // Exact name first, then a name that starts with it, then one with it as a whole word, then anywhere.
-        fun score(name: String): Int {
-            val n = plain(name).replace(Regex("[^\\p{L}\\p{N} ]"), "").trim()
-            return when {
-                n == want -> 4
-                n.startsWith("$want ") || n.startsWith(want) -> 3
-                n.split(' ').contains(want) -> 2
-                want.length >= 3 && n.contains(want) -> 1
-                else -> 0
-            }
-        }
-        return rows.map { it to score(it.first) }.filter { it.second > 0 }
-            .sortedWith(compareByDescending<Pair<Triple<String, String, Boolean>, Int>> { it.second }.thenByDescending { it.first.third })
-            .firstOrNull()?.first?.let { it.first to it.second }
-    }
-
-    /** Navigation in Maps (or Waze), on the car. */
-    private fun navigate(place: String) {
-        val maps = CarApps.mapApp(context) ?: return showCard(ui.getString(R.string.car_voice_unknown), place, R.drawable.ic_mic, NOTICE_MS / 2)
-        showCard(ui.getString(R.string.car_voice_navigating, place), maps.label, R.drawable.ic_mic, NOTICE_MS / 3)
-        openCounted(maps)
-        val uri = if (maps.packageName == "com.waze") "https://waze.com/ul?q=${android.net.Uri.encode(place)}&navigate=yes"
-            else "google.navigation:q=${android.net.Uri.encode(place)}"
-        // Maps is already on the car: the request goes to it there (and if it opens on the phone, the helper brings it over).
-        main.postDelayed({
-            onAssistant()
-            runCatching {
-                context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri)).setPackage(maps.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }.onFailure { logger.log("voice: navigation failed: $it") }
-        }, 600)
-    }
-
     private var cardText: TextView? = null
 
-    /** A short card where notices go: what the voice heard and did. */
-    /** Dictate an answer to [n], see it, then send it (or say it again). */
-    private fun replyByVoice(n: dev.caraalink.service.CarNotices.Notice) {
-        val who = n.title.ifEmpty { n.app }
-        hear(ui.getString(R.string.car_reply_dictate, who), n.text) { answer ->
-            showCard(
-                ui.getString(R.string.car_reply_confirm, who), "“$answer”", R.drawable.ic_mic, NOTICE_MS * 2,
-                actions = listOf(
-                    ui.getString(R.string.car_reply_again) to { replyByVoice(n) },
-                    ui.getString(R.string.car_reply_send) to {
-                        val sent = dev.caraalink.service.CarNotices.reply(context, n, answer)
-                        logger.log("reply to ${n.packageName}: ${if (sent) "sent" else "failed"}")
-                        showCard(ui.getString(if (sent) R.string.car_reply_sent else R.string.car_reply_failed), "“$answer”", R.drawable.ic_mic, NOTICE_MS / 3)
-                    },
-                ),
-            )
-        }
-    }
-
-    /** [actions]: buttons under the text, the last one stands out. */
+    /** A short card where notices go: what the voice heard and did. [actions]: buttons under the text, the last one stands out. */
     private fun showCard(title: String, text: String, icon: Int, ms: Long = NOTICE_MS, actions: List<Pair<String, () -> Unit>> = emptyList()) {
         dropNotice()
         val card = LinearLayout(ui).apply {
@@ -649,7 +524,7 @@ class CarHome(
         words.addView(cardText)
         card.addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         card.addView(roundButton("✕", CARD, TEXT, 18f) {
-            recognizer?.cancel()
+            voice.cancel()
             dropNotice()
         }, square(44))
         if (actions.isEmpty()) return placeCard(card, ms)
@@ -689,26 +564,6 @@ class CarHome(
             if (notice === card) onTouchHole(Rect(card.left, card.top, card.right, card.bottom))
         }
         main.postDelayed(dropNoticeLater, ms)
-    }
-
-    // --- voice assistant ---
-
-    /** Opens the phone's assistant (Gemini); the app it opens comes to the car. */
-    private fun openAssistant() {
-        logger.log("rail: assistant")
-        onAssistant()
-        // Gemini's own app when it's there: the general "assist" request opened Google's search (Circle to Search).
-        val tries = listOfNotNull(
-            context.packageManager.getLaunchIntentForPackage(GEMINI),
-            Intent(Intent.ACTION_VOICE_COMMAND),
-            Intent(Intent.ACTION_ASSIST),
-        )
-        // On the phone's own screen: started from here it took over the whole car screen, with no way out.
-        val onPhone = android.app.ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle()
-        val opened = tries.any { intent ->
-            runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), onPhone); true }.getOrDefault(false)
-        }
-        if (!opened) logger.log("assistant: the phone has none to open")
     }
 
     private fun build(): FrameLayout {
@@ -790,8 +645,8 @@ class CarHome(
         shortcuts.addOnLayoutChangeListener { v, _, top, _, bottom, _, oldTop, _, oldBottom ->
             if (bottom - top != oldBottom - oldTop) v.post { fitShortcuts() }
         }
-        rail.addView(iconButton(R.drawable.ic_mic) { listen() }.apply {
-            setOnLongClickListener { openAssistant(); true }
+        rail.addView(iconButton(R.drawable.ic_mic) { voice.listen() }.apply {
+            setOnLongClickListener { voice.openAssistant(); true }
         }, square(56).apply { bottomMargin = dp(10) })
         splitButton = iconButton(R.drawable.ic_split) {
             if (splitOn) {
@@ -933,7 +788,9 @@ class CarHome(
         val page = LinearLayout(ui).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xF20B0F16.toInt())
-            setPadding(dp(28), dp(16), dp(28), dp(8))
+            // The list starts right of the rail, not over it: the tap that opened it (the rail's bottom
+            // button, or Home) used to land on whatever app sat there and open it.
+            setPadding(railWidth + dp(28), dp(16), dp(28), dp(8))
         }
         val head = LinearLayout(ui).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1123,7 +980,8 @@ class CarHome(
 
     private fun onLocation(fix: Location) {
         lastFix = SystemClock.elapsedRealtime()
-        DashWeather.fix = fix
+        dev.caraalink.service.ParkedCar.fix = fix
+        speedKmh = if (fix.hasSpeed()) fix.speed * 3.6f else 0f
         speed.text = if (fix.hasSpeed()) "${(fix.speed * 3.6f).roundToInt()} km/h" else "-- km/h"
     }
 
@@ -1138,13 +996,24 @@ class CarHome(
             logger.log("connected again: opening ${app.packageName}, open when the car left")
             openMain(app)
         }
-        if (CarApps.musicWhenLeft(context, RESUME_APP_MS)) {
-            val now = runCatching { NowPlaying.current(context) }.getOrNull()
-            if (now?.playing != true) {
-                logger.log("connected again: music was playing when the car left, playing it")
-                runCatching { NowPlaying.press(context, NowPlaying.Button.PLAY_PAUSE) }
-            }
+        if (CarApps.musicWhenLeft(context, RESUME_APP_MS)) resumeMusic(0)
+    }
+
+    /**
+     * Plugging in pauses the music a moment later (the phone's connect sound, then the car switching its audio),
+     * and a single early Play gets lost in that: try again a few times until it plays, with Play (not a toggle).
+     */
+    private fun resumeMusic(attempt: Int) {
+        if (!running) return
+        val now = runCatching { NowPlaying.current(context) }.getOrNull()
+        if (now?.playing == true) {
+            if (attempt > 0) logger.log("connected again: music playing (try $attempt)")
+            return
         }
+        if (attempt >= MUSIC_RETRIES_MS.size) return logger.log("connected again: music didn't start")
+        val how = runCatching { NowPlaying.play(context) }.getOrElse { it.javaClass.simpleName }
+        logger.log("connected again: music was playing when the car left, play -> $how (try ${attempt + 1})")
+        main.postDelayed({ resumeMusic(attempt + 1) }, MUSIC_RETRIES_MS[attempt])
     }
 
     /**
@@ -1442,13 +1311,13 @@ class CarHome(
         const val NOTICE_MS = 10_000L
         const val RESUME_DELAY_MS = 3_000L
         const val RESUME_APP_MS = 2 * 60 * 60_000L
+        /** After each Play on connecting, how long to wait before checking it took (and trying again). */
+        private val MUSIC_RETRIES_MS = longArrayOf(3_000L, 4_000L, 6_000L, 8_000L)
         const val HOT_C = 44f
         const val HOT_REPEAT_MS = 15 * 60_000L
         const val LOW_LEVEL = 15
         const val WARN_MS = 12_000L
-        const val GEMINI = "com.google.android.apps.bard"
-        const val CALL_DELAY_MS = 4_000L
-        const val CALL_CARD_MS = 45_000L
+        const val CALL_CARD_MS = CarVoice.CALL_CARD_MS
         /** How much of the screen's height the car's call bar takes (from photos of the Emgrand's). */
         const val CALL_BAR_PERCENT = 20
         const val NOTICE_WIDTH = 560
@@ -1460,6 +1329,12 @@ class CarHome(
         const val OFFER_MUSIC_DELAY_MS = 1_500L
         const val MUSIC_PER_ROW = 3
         const val SPLIT_TIP_SEEN = "split_tip_seen"
+        const val SAVER_IDLE_MS = 5 * 60_000L
+        /** A fix older than this says nothing about moving (parked indoors, no GPS). */
+        const val SAVER_FIX_MS = 10_000L
+        const val SAVER_MAX_KMH = 5f
+        const val SAVER_MOVE_MS = 60_000L
+        const val SAVER_DRIFT_DP = 24
         val AMBER = Color.parseColor("#FBBF24")
     }
 }

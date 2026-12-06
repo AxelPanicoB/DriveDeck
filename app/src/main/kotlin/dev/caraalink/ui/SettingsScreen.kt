@@ -218,6 +218,7 @@ private fun CarHomeGroup() {
     var weather by remember { mutableStateOf(AppSettings.dashWeather(context)) }
     var notices by remember { mutableStateOf(AppSettings.carNotices(context) == true) }
     var nightDim by remember { mutableStateOf(AppSettings.nightDim(context)) }
+    var saver by remember { mutableStateOf(AppSettings.screenSaver(context)) }
     var pickingTheme by remember { mutableStateOf(false) }
     var photoMenu by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -285,6 +286,18 @@ private fun CarHomeGroup() {
                 Switch(checked = nightDim, onCheckedChange = {
                     nightDim = it
                     AppSettings.setNightDim(context, it)
+                })
+            },
+        )
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            headlineContent = { Text(stringResource(R.string.settings_screensaver), style = MaterialTheme.typography.bodyLarge) },
+            supportingContent = { Text(stringResource(R.string.settings_screensaver_body), color = Dash.Muted) },
+            leadingContent = { Icon(rememberVectorPainter(Icons.Rounded.Info), contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            trailingContent = {
+                Switch(checked = saver, onCheckedChange = {
+                    saver = it
+                    AppSettings.setScreenSaver(context, it)
                 })
             },
         )

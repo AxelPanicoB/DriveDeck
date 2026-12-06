@@ -84,7 +84,7 @@ class AaVersionProbe(
 
             val request = AaFraming.versionRequest()
             logger.log("TX version request (${request.size}B)")
-            logger.logBytes("TX", request, request.size)
+            logger.logPayload("TX", request, request.size)
             s.getOutputStream().apply { write(request); flush() }
 
             val input = DataInputStream(s.getInputStream())
@@ -152,7 +152,7 @@ class AaVersionProbe(
                 "type=${AaFraming.frameTypeName(f.frameType)} $enc $mtype " +
                 "size=${f.frameSize} total=${f.totalSize}$named"
         )
-        if (f.payload.isNotEmpty()) logger.logBytes("RX", f.payload, minOf(f.payload.size, 512))
+        if (f.payload.isNotEmpty()) logger.logPayload("RX", f.payload, minOf(f.payload.size, 512))
     }
 
     /** VERSION_RESPONSE body: uint16 BE message id, then major, then minor. */

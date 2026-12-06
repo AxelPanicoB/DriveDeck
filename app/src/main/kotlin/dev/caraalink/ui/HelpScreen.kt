@@ -65,6 +65,7 @@ private val DRIVEDECK_HELP = listOf(
     R.string.dd_help_apps_q to R.string.dd_help_apps_a,
     R.string.dd_help_rail_q to R.string.dd_help_rail_a,
     R.string.dd_help_music_q to R.string.dd_help_music_a,
+    R.string.dd_help_voice_q to R.string.dd_help_voice_a,
     R.string.dd_help_keyboard_q to R.string.dd_help_keyboard_a,
     R.string.dd_help_narrow_q to R.string.dd_help_narrow_a,
     R.string.dd_help_recents_q to R.string.dd_help_recents_a,

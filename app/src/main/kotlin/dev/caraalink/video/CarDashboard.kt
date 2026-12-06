@@ -30,6 +30,8 @@ import android.widget.TextView
 import dev.caraalink.R
 import dev.caraalink.aa.NightMode
 import dev.caraalink.diagnostics.DiagnosticLogger
+import dev.caraalink.service.CarNotices
+import dev.caraalink.service.NavNotice
 import dev.caraalink.service.NowPlaying
 import dev.caraalink.settings.AppSettings
 import dev.caraalink.settings.AppSettings.DashTheme
@@ -39,7 +41,9 @@ import kotlin.math.roundToInt
 /**
  * The car's home screen while Android Auto isn't showing: the driver's car
  * photo with the way back into Android Auto, and cards for the clock,
- * weather, music and phone battery, in one of a few colour themes.
+ * weather, music and phone battery, in one of a few colour themes. Also what
+ * works without car apps mode: the microphone, messages and app calls as cards
+ * (read aloud, answer by voice), and the next turn while Maps or Waze navigates.
  * Call [start] when it's on screen and [stop] when it leaves.
  */
 class CarDashboard(
@@ -76,6 +80,38 @@ class CarDashboard(
     private lateinit var batteryFill: View
     private lateinit var batteryRest: View
     private var lastFix = 0L
+    private lateinit var frame: FrameLayout
+    private lateinit var nav: LinearLayout
+    private lateinit var navArrow: ImageView
+    private lateinit var navTitle: TextView
+    private lateinit var navText: TextView
+    private var shownStep: NavNotice.Step? = null
+
+    // --- cards: messages, calls, what the voice heard ---
+    private var notice: View? = null
+    private var cardText: TextView? = null
+    private var shownKey: String? = null
+    private val dropLater = Runnable { dropCard() }
+    private val noticeListener: (CarNotices.Notice) -> Unit = { n -> main.post { onNotice(n) } }
+    private val noticeRemoved: (String) -> Unit = { key -> main.post { if (key == shownKey) dropCard() } }
+
+    private val voice = CarVoice(context.applicationContext, context, logger, object : CarVoice.Host {
+        override fun showCard(title: String, text: String, ms: Long, actions: List<Pair<String, () -> Unit>>) =
+            this@CarDashboard.showCard(title, text, null, ms, actions)
+        override fun dropCard() = this@CarDashboard.dropCard()
+        override fun hearing(text: String) { cardText?.text = text }
+        override fun openApp(app: CarApp) = this@CarDashboard.openApp(app)
+        override fun refresh() = this@CarDashboard.refresh()
+        override fun askPermissions(needed: Array<String>) {
+            val host = runCatching { CarHostActivity.on(context.getSystemService(android.view.WindowManager::class.java).defaultDisplay.displayId) }.getOrNull()
+            if (host != null) return host.requestPermissions(needed, 7)
+            // No window of ours on the car screen: DriveDeck's permissions open on the phone.
+            runCatching {
+                context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), CarVoice.onPhone())
+            }
+        }
+    })
 
     private val tick = object : Runnable {
         override fun run() {
@@ -104,6 +140,7 @@ class CarDashboard(
             setPadding(dp(14), dp(6), dp(14), dp(6))
             background = round(p.card, 16)
         }
+        header.addView(micButton(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(MIC)).apply { marginEnd = dp(10) })
         header.addView(bluetooth)
         root.addView(header)
 
@@ -112,11 +149,191 @@ class CarDashboard(
         body.addView(grid(), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(14) })
         root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(12) })
 
-        refresh()
-        return FrameLayout(context).apply {
+        frame = FrameLayout(context).apply {
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(p.bgTop, p.bgBottom))
             addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
+        refresh()
+        return frame
+    }
+
+    /** Voice commands; held down, the phone's assistant. */
+    private fun micButton() = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(16), 0, dp(18), 0)
+        background = round(p.button, MIC / 2)
+        isClickable = true
+        addView(ImageView(context).apply {
+            setImageResource(R.drawable.ic_mic)
+            setColorFilter(p.buttonText)
+        }, LinearLayout.LayoutParams(dp(26), dp(26)))
+        addView(label(context.getString(R.string.dash_voice), 16f, p.buttonText, bold = true).apply { setPadding(dp(8), 0, 0, 0) })
+        setOnClickListener {
+            logger.log("mic tapped")
+            voice.listen()
+        }
+        setOnLongClickListener {
+            voice.openAssistant()
+            true
+        }
+    }
+
+    /** The next turn while Maps or Waze navigates on the phone: over the photo, under the speed. */
+    private fun navBanner() = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(14), dp(10), dp(16), dp(10))
+        background = round(0xF2202938.toInt(), 20)
+        visibility = View.GONE
+        navArrow = ImageView(context)
+        addView(navArrow, LinearLayout.LayoutParams(dp(56), dp(56)))
+        val words = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
+        navTitle = label("", 22f, Color.WHITE, bold = true).apply { gravity = Gravity.START; maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+        navText = label("", 15f, CARD_MUTED).apply { gravity = Gravity.START; maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+        words.addView(navTitle)
+        words.addView(navText)
+        addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    }
+
+    private fun refreshNav() {
+        val step = NavNotice.current
+        if (step === shownStep) return
+        if ((step == null) != (shownStep == null)) logger.log(if (step == null) "nav card off" else "nav card on (${step.packageName})")
+        shownStep = step
+        nav.visibility = if (step == null) View.GONE else View.VISIBLE
+        if (step == null) return
+        navArrow.setImageDrawable(step.arrow ?: runCatching { context.packageManager.getApplicationIcon(step.packageName) }.getOrNull())
+        navTitle.text = step.title.ifEmpty { step.text }
+        navText.text = if (step.title.isEmpty()) "" else step.text
+        navText.visibility = if (navText.text.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    /** In car apps mode on the car; otherwise on the phone, whose sound goes to the car. */
+    private fun openApp(app: CarApp) {
+        if (apps.isNotEmpty()) return onOpenApp(app)
+        logger.log("opening ${app.packageName} on the phone")
+        runCatching {
+            val intent = context.packageManager.getLaunchIntentForPackage(app.packageName) ?: return
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), CarVoice.onPhone())
+        }.onFailure { logger.log("open failed: $it") }
+    }
+
+    private fun onNotice(n: CarNotices.Notice) {
+        if (n.isCall) return showCall(n)
+        when (AppSettings.carNotices(context)) {
+            false -> return
+            null -> askNotices(n)
+            true -> showNotice(n)
+        }
+    }
+
+    /** A call from an app (WhatsApp...): who, and its own buttons (answer, decline, hang up). Stays while it rings. */
+    private fun showCall(n: CarNotices.Notice) {
+        logger.log("call notice from ${n.packageName}")
+        val answer = Regex("(?i)contest|respond|acept|answer|accept")
+        val actions = n.call.map { a ->
+            a.title.toString() to {
+                val ok = CarNotices.press(context, a)
+                logger.log("call notice: ${if (ok) "pressed" else "failed"}")
+                dropCard()
+            }
+        }.sortedBy { if (answer.containsMatchIn(it.first)) 1 else 0 }
+        showCard(who(n), n.text, appIcon(n.packageName), CarVoice.CALL_CARD_MS, actions)
+        shownKey = n.key
+    }
+
+    private fun askNotices(n: CarNotices.Notice) {
+        logger.log("notice: asking whether to show notices")
+        showCard(
+            context.getString(R.string.car_notices_ask), context.getString(R.string.car_notices_ask_hint), appIcon(n.packageName), CarVoice.CARD_MS * 2,
+            actions = listOf(
+                context.getString(R.string.car_notices_no) to {
+                    AppSettings.setCarNotices(context, false)
+                    logger.log("notices: driver said no")
+                    dropCard()
+                },
+                context.getString(R.string.car_notices_yes) to {
+                    AppSettings.setCarNotices(context, true)
+                    logger.log("notices: driver said yes")
+                    showNotice(n)
+                },
+            ),
+        )
+    }
+
+    private fun showNotice(n: CarNotices.Notice) {
+        logger.log("notice from ${n.packageName}")
+        voice.lastNotice = n
+        val actions = mutableListOf<Pair<String, () -> Unit>>()
+        if (n.reply != null) actions += ("🎤 " + context.getString(R.string.car_notice_reply)) to { voice.replyByVoice(n) }
+        actions += ("🔊 " + context.getString(R.string.car_notice_read)) to {
+            main.removeCallbacks(dropLater)
+            main.postDelayed(dropLater, CarVoice.CARD_MS)
+            voice.readAloud(n)
+        }
+        showCard(who(n), n.text, appIcon(n.packageName), CarVoice.CARD_MS, actions)
+        shownKey = n.key
+    }
+
+    private fun who(n: CarNotices.Notice) = listOf(n.app, n.title).filter { it.isNotEmpty() }.distinct().joinToString(" · ")
+
+    private fun appIcon(pkg: String) = runCatching { context.packageManager.getApplicationIcon(pkg) }.getOrNull()
+
+    /** A card at the top of the screen; [actions]: buttons under it, the last one stands out. No [icon]: the microphone. */
+    private fun showCard(title: String, text: String, icon: android.graphics.drawable.Drawable?, ms: Long, actions: List<Pair<String, () -> Unit>> = emptyList()) {
+        dropCard()
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = round(0xF2202938.toInt(), 20)
+            setPadding(dp(18), dp(14), dp(14), dp(14))
+            isClickable = true
+            elevation = dp(10).toFloat()
+        }
+        val head = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(ImageView(context).apply {
+            if (icon != null) setImageDrawable(icon) else { setImageResource(R.drawable.ic_mic); setColorFilter(CARD_ACCENT) }
+        }, LinearLayout.LayoutParams(dp(36), dp(36)))
+        val words = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(8), 0) }
+        words.addView(oneLine(label(title, 18f, Color.WHITE, bold = true).apply { gravity = Gravity.START }))
+        cardText = label(text, 15f, CARD_MUTED).apply { gravity = Gravity.START; maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+        words.addView(cardText)
+        head.addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(label("✕", 18f, Color.WHITE, bold = true).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(CARD_BUTTON) }
+            isClickable = true
+            setOnClickListener {
+                voice.cancel()
+                dropCard()
+            }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        box.addView(head)
+        if (actions.isNotEmpty()) {
+            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+            actions.forEachIndexed { i, (text, onClick) ->
+                val strong = i == actions.lastIndex
+                row.addView(label(text, 17f, if (strong) Color.BLACK else Color.WHITE, bold = true).apply {
+                    background = round(if (strong) CARD_ACCENT else CARD_BUTTON, 24)
+                    setPadding(dp(22), 0, dp(22), 0)
+                    isClickable = true
+                    setOnClickListener { onClick() }
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(50)).apply { marginStart = dp(10) })
+            }
+            box.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+        }
+        val w = minOf(dp(CARD_WIDTH), frame.width.takeIf { it > 0 }?.minus(dp(40)) ?: dp(CARD_WIDTH))
+        frame.addView(box, FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+            .apply { topMargin = dp(12) })
+        notice = box
+        main.postDelayed(dropLater, ms)
+    }
+
+    private fun dropCard() {
+        shownKey = null
+        main.removeCallbacks(dropLater)
+        notice?.let { frame.removeView(it) }
+        notice = null
+        cardText = null
     }
 
     /** The big card: the car photo, GPS speed in the corner, Android Auto (or what to do) at the bottom. */
@@ -154,6 +371,9 @@ class CarDashboard(
         }
         card.addView(speed, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.TOP or Gravity.START).apply { setMargins(dp(14), dp(14), 0, 0) })
+        nav = navBanner()
+        card.addView(nav, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP).apply { setMargins(dp(14), dp(72), dp(14), 0) })
 
         val bottom = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM)
             .apply { setMargins(dp(14), 0, dp(14), dp(14)) }
@@ -299,6 +519,9 @@ class CarDashboard(
     fun start() {
         main.removeCallbacks(tick)
         main.post(tick)
+        CarNotices.listener = noticeListener
+        CarNotices.removed = noticeRemoved
+        CarNotices.wake(context)
         runCatching {
             if (locations?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true) {
                 locations.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, gps, Looper.getMainLooper())
@@ -309,16 +532,23 @@ class CarDashboard(
     fun stop() {
         main.removeCallbacksAndMessages(null)
         runCatching { locations?.removeUpdates(gps) }
+        dropCard()
+        // Only ours: the map home may have taken them over already.
+        if (CarNotices.listener === noticeListener) CarNotices.listener = null
+        if (CarNotices.removed === noticeRemoved) CarNotices.removed = null
+        voice.release()
     }
 
     private fun onLocation(fix: Location) {
         lastFix = SystemClock.elapsedRealtime()
+        dev.caraalink.service.ParkedCar.fix = fix
         speed.text = if (fix.hasSpeed()) "${(fix.speed * 3.6f).roundToInt()} km/h" else "-- km/h"
     }
 
     private fun refresh() {
         // A GPS that stopped reporting (tunnel, parking garage) shouldn't leave an old speed up.
         if (SystemClock.elapsedRealtime() - lastFix > STALE_MS) speed.text = "-- km/h"
+        refreshNav()
 
         val bt = audio?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)?.any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP } == true
         bluetooth.text = context.getString(if (bt) R.string.dash_bt_on else R.string.dash_bt_off)
@@ -428,6 +658,11 @@ class CarDashboard(
         const val TICK_MS = 2_000L
         const val STALE_MS = 5_000L
         const val BUTTON = 54
+        const val MIC = 48
+        const val CARD_WIDTH = 620
+        val CARD_MUTED = Color.parseColor("#A9B4C2")
+        val CARD_BUTTON = Color.parseColor("#F2334155")
+        val CARD_ACCENT = Color.parseColor("#60A5FA")
         val ALERT_BG = Color.parseColor("#E62A1F08")
         val AMBER = Color.parseColor("#FBBF24")
     }

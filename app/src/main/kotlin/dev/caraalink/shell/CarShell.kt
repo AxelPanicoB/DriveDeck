@@ -37,7 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger
 object CarShell {
 
     const val PORT = 47231
-    const val PROTOCOL = 8
+    const val PROTOCOL = 9
     const val PID_FILE = "/data/local/tmp/drivedeck_car.pid"
     private const val LEGACY_PID_FILE = "/data/local/tmp/aabridge_car.pid"
 
@@ -62,11 +62,21 @@ object CarShell {
     const val OP_FOLLOW_PHONE = 16
     /** Touch with every finger down (pinch zoom): action, count, then id, x, y for each. */
     const val OP_TOUCH_FINGERS = 17
+    /** The phone refuses our touches but DriveDeck's accessibility service can play them: send them back routed (MSG_TOUCH, MSG_KEY). */
+    const val OP_RELAY_TOUCH = 18
+    /** Whether the phone takes our touches, asked before any car: answered with MSG_TOUCH_CHECK. */
+    const val OP_CHECK_TOUCH = 19
 
     const val MSG_DISPLAY = 1
     const val MSG_FRAME = 2
     const val MSG_LOG = 3
     const val MSG_PONG = 4
+    /** A routed car touch for the app to play: display id, action, count, then id, x, y for each. */
+    const val MSG_TOUCH = 5
+    /** A car key for the app to play: key code. */
+    const val MSG_KEY = 6
+    /** Answer to OP_CHECK_TOUCH: true when the phone takes our touches. */
+    const val MSG_TOUCH_CHECK = 7
 
     /** Sent as a log line before MSG_DISPLAY when the phone won't take our touches (Xiaomi without "USB debugging (Security settings)"). */
     const val INPUT_BLOCKED = "input blocked"
@@ -107,6 +117,15 @@ object CarShell {
     // --- helper status ---
 
     /** Whether the helper is running and answers to our token, restarting it first if DriveDeck was updated since. */
+    /**
+     * Whether the phone lets the helper touch the apps (Xiaomi: not without "USB debugging (Security
+     * settings)"); null when the helper isn't running or didn't say. Blocking, up to a few seconds.
+     */
+    fun touchAllowed(context: Context): Boolean? {
+        val c = Client.open(context) ?: return null
+        return try { c.checkTouch() } finally { c.close() }
+    }
+
     fun isRunning(context: Context): Boolean {
         val c = Client.open(context) ?: return false
         c.close()
@@ -515,10 +534,36 @@ object CarShell {
             it.writeByte(OP_TOUCH_HOLE); it.writeInt(x); it.writeInt(y); it.writeInt(w); it.writeInt(h)
         }
         fun followPhone() = send { it.writeByte(OP_FOLLOW_PHONE) }
+
+        /** Asks the helper whether the phone takes its touches. Only on a connection that shows no video. */
+        fun checkTouch(): Boolean? = runCatching {
+            synchronized(output) {
+                output.writeByte(OP_CHECK_TOUCH)
+                output.flush()
+            }
+            socket.soTimeout = 3_000
+            var answer: Boolean? = null
+            while (answer == null) {
+                when (input.readByte().toInt()) {
+                    MSG_TOUCH_CHECK -> answer = input.readBoolean()
+                    MSG_LOG -> input.readUTF()
+                    MSG_PONG -> Unit
+                    else -> error("unexpected message")
+                }
+            }
+            answer
+        }.getOrNull()
+        fun relayTouch(on: Boolean) = send { it.writeByte(OP_RELAY_TOUCH); it.writeBoolean(on) }
         fun stopVideo() = send { it.writeByte(OP_STOP) }
 
         /** Reads helper messages until the connection ends. Call from a dedicated thread. */
-        fun readLoop(onDisplay: (Int) -> Unit, onFrame: (ByteArray, Boolean, Boolean) -> Unit, onLog: (String) -> Unit) {
+        fun readLoop(
+            onDisplay: (Int) -> Unit,
+            onFrame: (ByteArray, Boolean, Boolean) -> Unit,
+            onLog: (String) -> Unit,
+            onTouch: (display: Int, action: Int, ids: IntArray, xs: FloatArray, ys: FloatArray) -> Unit = { _, _, _, _, _ -> },
+            onKey: (Int) -> Unit = {},
+        ) {
             try {
                 while (!closed) {
                     when (input.readByte().toInt()) {
@@ -531,6 +576,14 @@ object CarShell {
                         }
                         MSG_LOG -> onLog(input.readUTF())
                         MSG_PONG -> Unit
+                        MSG_TOUCH -> {
+                            val display = input.readInt(); val action = input.readInt()
+                            val n = input.readUnsignedByte()
+                            val ids = IntArray(n); val xs = FloatArray(n); val ys = FloatArray(n)
+                            for (i in 0 until n) { ids[i] = input.readInt(); xs[i] = input.readFloat(); ys[i] = input.readFloat() }
+                            onTouch(display, action, ids, xs, ys)
+                        }
+                        MSG_KEY -> onKey(input.readInt())
                         else -> break
                     }
                 }

@@ -148,6 +148,8 @@ class CarShellUpdateReceiver : BroadcastReceiver() {
 class CarShellBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        // Logged so a log shows whether the phone let us run after a restart (Xiaomi won't without Autostart).
+        dev.caraalink.diagnostics.DiagnosticLogger(context, "car-shell").log("phone restarted: car apps will start once there's Wi-Fi")
         CarShellStartJob.schedule(context.applicationContext)
     }
 }

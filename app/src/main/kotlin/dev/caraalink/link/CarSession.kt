@@ -505,7 +505,8 @@ class CarSession(
             } catch (e: dev.caraalink.shell.RemoteCarEncoder.TouchBlocked) {
                 enc.release()
                 logger.log("car apps mode: the phone blocks touches, using the normal car screen")
-                dev.caraalink.shell.HelperStarter.notifyTouchBlocked(context)
+                dev.caraalink.shell.HelperStarter.notifyTouchBlocked(context, stuck = e.stuck)
+                display.touchBlocked = true
                 return null
             } catch (e: Exception) {
                 enc.release()
@@ -526,6 +527,7 @@ class CarSession(
     }
 
     override fun onTouch(action: Int, x: Int, y: Int) {
+        if (action == android.view.MotionEvent.ACTION_DOWN) display.touched()
         val c = config ?: return
         val enc = encoder ?: return
         // Car coordinates are in its own screen size; the encoder may be a few pixels smaller.
@@ -537,6 +539,7 @@ class CarSession(
     }
 
     override fun onTouchPointers(action: Int, ids: IntArray, xs: FloatArray, ys: FloatArray) {
+        if (action == android.view.MotionEvent.ACTION_DOWN) display.touched()
         val c = config ?: return
         val enc = encoder ?: return
         val sx = enc.width.toFloat() / c.width
