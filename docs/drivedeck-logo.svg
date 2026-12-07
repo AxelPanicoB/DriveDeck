@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="140" viewBox="0 0 520 140" role="img" aria-label="DriveDeck">
+  <rect width="520" height="140" rx="28" fill="#0E1013"/>
+  <!-- The app icon (res/drawable/ic_logo.xml): a navigation arrow over two cards, on the blue tile. -->
+  <g transform="translate(34 34)">
+    <rect width="72" height="72" rx="20" fill="#4C7DFF"/>
+    <rect x="14" y="44" width="44" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.55"/>
+    <rect x="20" y="54" width="32" height="6" rx="3" fill="#FFFFFF" fill-opacity="0.3"/>
+    <path d="M36 12 L48 40 L36 34 L24 40 Z" fill="#FFFFFF"/>
+  </g>
+  <text x="132" y="88" fill="#EDEEF0" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="52" font-weight="700" letter-spacing="-0.5">DriveDeck</text>
+</svg>
