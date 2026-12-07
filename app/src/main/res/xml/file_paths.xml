@@ -2,6 +2,9 @@
 <paths>
     <external-files-path name="logs" path="logs/" />
     <external-files-path name="updates" path="updates/" />
+    <!-- The insurance policy the driver keeps in "Documentos": app-private, shared only to open it. -->
+    <files-path name="policy" path="policy/" />
+    <files-path name="service" path="service/" />
     <cache-path name="reports" path="reports/" />
     <cache-path name="verified-updates" path="updates/" />
 </paths>

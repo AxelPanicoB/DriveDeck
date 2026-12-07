@@ -160,6 +160,21 @@ object AppSettings {
 
     fun setScreenSaver(context: Context, on: Boolean) = prefs(context).edit().putBoolean("screen_saver", on).apply()
 
+    /** Turn Developer options off after leaving the car, so bank apps open; back on at the car. */
+    /** The helper resets the USB when the car never asks for the phone (like replugging the cable). */
+    fun usbKick(context: Context): Boolean = prefs(context).getBoolean("usb_kick", true)
+
+    fun setUsbKick(context: Context, on: Boolean) = prefs(context).edit().putBoolean("usb_kick", on).apply()
+
+    fun debugGuard(context: Context): Boolean = prefs(context).getBoolean("debug_guard", false)
+
+    fun setDebugGuard(context: Context, on: Boolean) = prefs(context).edit().putBoolean("debug_guard", on).apply()
+
+    /** Turn the accessibility touch service off after leaving the car, so bank apps open; back on at the car. */
+    fun touchGuard(context: Context): Boolean = prefs(context).getBoolean("touch_guard", true)
+
+    fun setTouchGuard(context: Context, on: Boolean) = prefs(context).edit().putBoolean("touch_guard", on).apply()
+
     fun setDashWeather(context: Context, on: Boolean) =
         prefs(context).edit().putBoolean("dash_weather", on).apply()
 

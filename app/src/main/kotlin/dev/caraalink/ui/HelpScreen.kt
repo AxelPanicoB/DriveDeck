@@ -75,7 +75,11 @@ private val DRIVEDECK_HELP = listOf(
 
 @Composable
 private fun HelpCard(question: Int, answer: Int, showMenu: Boolean) {
-    Card(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+    Card(
+        Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = dev.caraalink.ui.theme.Dash.Tile),
+        border = androidx.compose.foundation.BorderStroke(1.dp, dev.caraalink.ui.theme.Dash.TileBorder),
+    ) {
         Column(Modifier.padding(16.dp)) {
             Text(stringResource(question), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))

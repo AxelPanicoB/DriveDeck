@@ -57,6 +57,8 @@ class CarHome(
     private val onOpenSplit: (CarApp) -> Unit = {},
     /** Split screen: where the second pane sits now, or null once it's closed. */
     private val onSplitArea: (Rect?) -> Unit = {},
+    /** Split screen started from the map home: from now on it's like an app is open. */
+    private val onSplitStart: () -> Unit = {},
     /** Where our notice sits over the apps area (its touches are ours), or null once it's gone. */
     private val onTouchHole: (Rect?) -> Unit = {},
     /** The voice assistant was opened from the car: the app it opens on the phone should come to the car. */
@@ -92,11 +94,22 @@ class CarHome(
     private var splitOn = false
     /** The first pane's share of the room the two panes have, as the driver last left it. */
     private var ratio = CarApps.splitRatio(context)
-    /** The drawer picks the app for the second pane, not the main one. */
-    private var pickingSplit = false
+    /** The drawer picks the app for this pane; null: the main one, as usual. */
+    private var pickingPane: Pane? = null
+    /** The second pane sits left of the main one (the driver swapped them). */
+    private var swapped = CarApps.splitSwapped(context)
+    /** The app in the second pane, for the split menu. */
+    private var splitPkg: String? = null
+    /** Split screen opened from the map home: closing it goes back there. */
+    private var splitFromHome = false
+
+    /** The two panes: the main one (the apps display) and the second one. */
+    private enum class Pane { MAIN, SPLIT }
     private var lastFix = 0L
     private var shownArt: Bitmap? = null
     private var shownShortcuts = ""
+    /** How many shortcuts the rail has room for on this car's screen: no more can be picked. */
+    private var railSlots = CarApps.RAIL_MAX
     private var musicPackage: String? = null
 
     private val tick = object : Runnable {
@@ -157,38 +170,96 @@ class CarHome(
         if (!splitOn) return
         logger.log("split screen off")
         splitOn = false
+        splitPkg = null
         dropMusicPicker()
         layoutPanes()
+        if (splitFromHome) {
+            splitFromHome = false
+            onHome()
+        }
     }
 
-    /** Sizes and places the panes: the main one right of the rail, then (split) the bar and the second one. */
+    /** The rail's split button with no split yet: room for a second app, and the apps to put there. */
+    private fun startSplit() {
+        logger.log("rail: split screen")
+        if (!appMode) {
+            // From the map home: the map stays as the main pane's app.
+            splitFromHome = true
+            current = CarApps.mapApp(context)?.packageName
+            onSplitStart()
+        }
+        showSplit()
+        showPanePicker(Pane.SPLIT)
+    }
+
+    private fun paneView(pane: Pane): View = if (pane == Pane.MAIN) apps else split
+
+    /** The pane on the left (or right) of the screen now. */
+    private fun paneAt(left: Boolean) = if (left != swapped) Pane.MAIN else Pane.SPLIT
+
+    /** The app in [pane], for its icon in the menu. */
+    private fun paneApp(pane: Pane): String? = if (pane == Pane.MAIN) current else splitPkg
+
+    /** Left and right trade places; each app keeps its size. Nothing is closed or opened again. */
+    private fun swapPanes() {
+        swapped = !swapped
+        ratio = 1f - ratio
+        CarApps.setSplitSwapped(context, swapped)
+        CarApps.setSplitRatio(context, ratio)
+        logger.log("split screen: sides swapped")
+        layoutPanes()
+        reportAreas()
+    }
+
+    /**
+     * Tells the helper where the panes sit now. A move alone (same size) doesn't call surfaceChanged,
+     * and the car's touches must follow the apps to their new side.
+     */
+    private fun reportAreas() {
+        if (appsReady) {
+            val lp = apps.layoutParams as FrameLayout.LayoutParams
+            onAppsArea(Rect(lp.leftMargin, lp.topMargin, lp.leftMargin + lp.width, lp.topMargin + apps.height))
+        }
+        if (splitReady) {
+            val lp = split.layoutParams as FrameLayout.LayoutParams
+            onSplitArea(Rect(lp.leftMargin, lp.topMargin, lp.leftMargin + lp.width, lp.topMargin + split.height))
+        }
+    }
+
+    /**
+     * Sizes and places the panes right of the rail: alone, the main one takes the room; split, the left one
+     * (main, or the second one once swapped), the bar, then the right one. [ratio] is the left one's share.
+     */
     private fun layoutPanes() {
         val room = width - railWidth - if (appMode) 0 else columnWidth
         val bar = dp(DIVIDER)
-        val first = if (splitOn) ((room - bar) * ratio).roundToInt() else room
+        val on = splitOn && appMode
+        val leftW = if (on) ((room - bar) * ratio).roundToInt() else room
+        val rightX = railWidth + leftW + bar
+        val rightW = room - leftW - bar
+        val mainLeft = !(on && swapped)
         apps.layoutParams = (apps.layoutParams as FrameLayout.LayoutParams).apply {
-            leftMargin = railWidth
-            width = first
+            leftMargin = if (mainLeft) railWidth else rightX
+            width = if (!on) room else if (mainLeft) leftW else rightW
             topMargin = callTop
         }
-        val on = splitOn && appMode
         divider.visibility = if (on) View.VISIBLE else View.GONE
         split.visibility = if (on) View.VISIBLE else View.GONE
         if (on) {
             divider.translationX = 0f
-            divider.layoutParams = (divider.layoutParams as FrameLayout.LayoutParams).apply { leftMargin = railWidth + first; width = bar; topMargin = callTop }
+            divider.layoutParams = (divider.layoutParams as FrameLayout.LayoutParams).apply { leftMargin = railWidth + leftW; width = bar; topMargin = callTop }
             split.layoutParams = (split.layoutParams as FrameLayout.LayoutParams).apply {
-                leftMargin = railWidth + first + bar
-                width = room - first - bar
+                leftMargin = if (mainLeft) rightX else railWidth
+                width = if (mainLeft) rightW else leftW
                 topMargin = callTop
             }
         }
-        splitButton.setImageResource(if (splitOn) R.drawable.ic_split_close else R.drawable.ic_split)
-        splitButton.visibility = if (appMode) View.VISIBLE else View.GONE
+        // Lit while split: tapping it then opens the split menu.
+        (splitButton.background as? GradientDrawable)?.setColor(if (on) SPLIT_ON else CARD)
         follow(appsCorners, apps)
         follow(splitCorners, split)
         musicPicker?.let { p ->
-            if (split.visibility == View.VISIBLE) { follow(p, split); p.post { musicPickerTouch() } } else dropMusicPicker()
+            if (split.visibility == View.VISIBLE) { follow(p, paneView(pickerPane)); p.post { musicPickerTouch() } } else dropMusicPicker()
         }
     }
 
@@ -224,7 +295,11 @@ class CarHome(
         closeDrawer()
         dropSaver()
         appMode = app
-        if (!app) splitOn = false
+        if (!app) {
+            splitOn = false
+            splitPkg = null
+            splitFromHome = false
+        }
         columnView.visibility = if (app) View.GONE else View.VISIBLE
         layoutPanes()
         bottomButton.text = if (app) "⌂" else "▦"
@@ -574,8 +649,9 @@ class CarHome(
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, w: Int, h: Int) {
                 CarSurfaceProvider.appsSurface = holder.surface
                 appsReady = true
+                val left = (apps.layoutParams as FrameLayout.LayoutParams).leftMargin
                 val top = (apps.layoutParams as FrameLayout.LayoutParams).topMargin
-                onAppsArea(Rect(railWidth, top, railWidth + w, top + h))
+                onAppsArea(Rect(left, top, left + w, top + h))
             }
             override fun surfaceDestroyed(holder: SurfaceHolder) {
                 appsReady = false
@@ -648,14 +724,10 @@ class CarHome(
         rail.addView(iconButton(R.drawable.ic_mic) { voice.listen() }.apply {
             setOnLongClickListener { voice.openAssistant(); true }
         }, square(56).apply { bottomMargin = dp(10) })
+        // On the home too: the map goes to one side, the app picked to the other.
         splitButton = iconButton(R.drawable.ic_split) {
-            if (splitOn) {
-                closeSplit()
-            } else {
-                logger.log("rail: split screen, pick an app")
-                openDrawer(forSplit = true)
-            }
-        }.apply { visibility = View.GONE }
+            if (splitOn) openSplitMenu() else startSplit()
+        }
         rail.addView(splitButton, square(56).apply { bottomMargin = dp(10) })
         bottomButton = roundButton("▦", CARD, TEXT, 24f) {
             if (appMode) {
@@ -736,8 +808,23 @@ class CarHome(
         left.addView(weather)
         left.addView(weatherText)
         status.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        battery = label("--", 20f, TEXT, bold = true)
-        status.addView(battery)
+        // Date over the battery: the clock is on the rail, the day wasn't anywhere.
+        val right = LinearLayout(ui).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.END
+        }
+        right.addView(TextClock(ui).apply {
+            format12Hour = DATE_FORMAT
+            format24Hour = DATE_FORMAT
+            textSize = 18f
+            setTextColor(TEXT)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.END
+            maxLines = 1
+        })
+        battery = label("--", 14f, MUTED).apply { gravity = Gravity.END }
+        right.addView(battery)
+        status.addView(right, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(10) })
         column.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.6f).apply { topMargin = dp(10) })
         return column
     }
@@ -749,8 +836,9 @@ class CarHome(
             setBackgroundColor(BG)
             visibility = View.GONE
         }
-        bar.addView(View(ui).apply { background = round(MUTED, 3) },
-            FrameLayout.LayoutParams(dp(6), dp(72), Gravity.CENTER))
+        // A grip you can see: tap it for the split menu, drag it to resize.
+        bar.addView(label("⋮", 24f, TEXT, bold = true).apply { background = round(CARD, 14) },
+            FrameLayout.LayoutParams(dp(28), dp(96), Gravity.CENTER))
         var startX = 0f
         bar.setOnTouchListener { v, e ->
             when (e.actionMasked) {
@@ -761,6 +849,11 @@ class CarHome(
                 android.view.MotionEvent.ACTION_MOVE -> v.translationX = e.rawX - startX
                 android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
                     v.alpha = 1f
+                    if (e.actionMasked == android.view.MotionEvent.ACTION_UP && kotlin.math.abs(v.translationX) < dp(TAP_SLOP)) {
+                        v.translationX = 0f
+                        openSplitMenu()
+                        return@setOnTouchListener true
+                    }
                     val room = width - railWidth - dp(DIVIDER)
                     val first = (v.layoutParams as FrameLayout.LayoutParams).leftMargin - railWidth + v.translationX
                     v.translationX = 0f
@@ -780,18 +873,31 @@ class CarHome(
 
     // --- app drawer ---
 
-    private fun openDrawer(forSplit: Boolean = false) {
+    private fun openDrawer(pane: Pane? = null) {
         if (drawer != null) return
-        pickingSplit = forSplit
-        logger.log(if (forSplit) "app drawer opened for the split screen" else "app drawer opened")
+        pickingPane = pane
+        val forSplit = pane != null
+        logger.log(if (forSplit) "app drawer opened for the split screen ($pane)" else "app drawer opened")
         val all = CarApps.loadAll(context)
+        // A full-screen shade with the list in a card inside it. The card starts right of the rail and
+        // keeps off the edges: the tap that opened it (the rail's bottom button, or Home) used to land
+        // on whatever app sat there and open it. Taps on apps are also ignored for a moment after opening.
+        val shade = FrameLayout(ui).apply {
+            // Fully opaque: the map and the rail showed through the old 95 % shade on the car.
+            setBackgroundColor(0xFF0B0F16.toInt())
+            isClickable = true
+        }
         val page = LinearLayout(ui).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xF20B0F16.toInt())
-            // The list starts right of the rail, not over it: the tap that opened it (the rail's bottom
-            // button, or Home) used to land on whatever app sat there and open it.
-            setPadding(railWidth + dp(28), dp(16), dp(28), dp(8))
+            background = round(MENU_BG, 24)
+            setPadding(dp(22), dp(14), dp(22), dp(8))
         }
+        shade.addView(page, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+            // Centred: the same space left and right (the opaque shade hides the rail anyway).
+            val side = railWidth / 2 + dp(24)
+            setMargins(side, dp(20), side, dp(20))
+        })
+        drawerOpenedAt = SystemClock.uptimeMillis()
         val head = LinearLayout(ui).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -855,12 +961,15 @@ class CarHome(
         page.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         page.isClickable = true
         onAppsTouch(false)
-        root.addView(page, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(shade, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         nightShade.bringToFront()
-        drawer = page
+        drawer = shade
     }
 
     private val query = StringBuilder()
+
+    /** When the app list opened: a tap on an app this soon is the opening tap landing late, not a pick. */
+    private var drawerOpenedAt = 0L
 
     private fun addRows(grid: LinearLayout, apps: List<CarApp>) {
         apps.chunked(PER_ROW).forEach { chunk ->
@@ -954,25 +1063,33 @@ class CarHome(
         fun mark() { background = round(if (app.packageName in CarApps.railPackages(context)) CARD else Color.TRANSPARENT, 18) }
         mark()
         setOnLongClickListener {
-            if (CarApps.toggleRail(context, app.packageName)) {
+            if (CarApps.toggleRail(context, app.packageName, railSlots)) {
                 logger.log("rail edited: ${app.packageName}")
                 mark()
                 shownShortcuts = ""
                 refreshShortcuts()
                 hint?.text = ui.getString(R.string.car_rail_hint)
             } else {
-                hint?.text = ui.getString(R.string.car_rail_full, CarApps.RAIL_MAX)
+                hint?.text = ui.getString(R.string.car_rail_full, minOf(railSlots, CarApps.RAIL_MAX))
             }
             true
         }
         addView(ImageView(ui).apply { setImageDrawable(app.icon) }, square(64))
         addView(oneLine(label(app.label, 13f, TEXT)), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
         setOnClickListener {
-            val forSplit = pickingSplit
-            logger.log("drawer${if (forSplit) " (split)" else ""}: ${app.packageName}")
+            if (SystemClock.uptimeMillis() - drawerOpenedAt < DRAWER_GUARD_MS) {
+                logger.log("drawer: tap right after opening ignored")
+                return@setOnClickListener
+            }
+            val pane = pickingPane
+            logger.log("drawer${if (pane != null) " ($pane)" else ""}: ${app.packageName}")
             closeDrawer()
-            CarApps.noteOpened(context, app.packageName)
-            if (forSplit) { splitTipSeen(); onOpenSplit(app) } else openMain(app)
+            if (pane != null) {
+                pickFor(pane, app)
+            } else {
+                CarApps.noteOpened(context, app.packageName)
+                openMain(app)
+            }
         }
     }
 
@@ -1069,6 +1186,25 @@ class CarHome(
         if (choices.isEmpty()) return
         logger.log("ride app: offering music beside it: ${choices.joinToString { it.packageName }}")
         showSplit()
+        showPanePicker(Pane.SPLIT, ui.getString(R.string.car_split_music), choices.take(PICK_APPS))
+    }
+
+    /** Which pane the picker sits on. */
+    private var pickerPane = Pane.SPLIT
+
+    /**
+     * Over [pane], the apps to put there: [choices], or the most used ones (not the one already on the other
+     * side), and "Todas" for the full list. ✕ with the second pane still empty closes the split again.
+     */
+    private fun showPanePicker(pane: Pane, title: String = ui.getString(R.string.car_split_pick), choices: List<CarApp>? = null) {
+        dropMusicPicker()
+        val other = paneApp(if (pane == Pane.MAIN) Pane.SPLIT else Pane.MAIN)
+        val list = choices ?: run {
+            val all = CarApps.loadAll(context).filter { it.packageName != other }
+            (CarApps.mostUsed(context, all, PICK_APPS) + CarApps.railPackages(context).mapNotNull { p -> all.firstOrNull { it.packageName == p } } + all)
+                .distinctBy { it.packageName }.take(PICK_APPS)
+        }
+        logger.log("split screen: picker on $pane: ${list.joinToString { it.packageName }}")
         val page = LinearLayout(ui).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -1077,15 +1213,22 @@ class CarHome(
             isClickable = true
         }
         val head = LinearLayout(ui).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(label(ui.getString(R.string.car_split_music), 18f, TEXT, bold = true).apply { gravity = Gravity.START },
+        head.addView(label(title, 18f, TEXT, bold = true).apply { gravity = Gravity.START },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         head.addView(roundButton("✕", CARD, TEXT, 20f) {
-            logger.log("ride app: no music beside it")
-            closeSplit()
+            logger.log("split screen: picker on $pane closed")
+            dropMusicPicker()
+            if (splitPkg == null) closeSplit()
         }, square(48))
         page.addView(head, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        if (choices == null) {
+            page.addView(label(ui.getString(R.string.car_split_hint), 13f, MUTED).apply { gravity = Gravity.START },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+        }
         val grid = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
-        choices.chunked(MUSIC_PER_ROW).forEach { row ->
+        // The apps, then "Todas": the whole list for this pane.
+        val tiles: List<CarApp?> = list + null
+        tiles.chunked(MUSIC_PER_ROW).forEach { row ->
             val line = LinearLayout(ui).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
             row.forEach { app ->
                 val tile = LinearLayout(ui).apply {
@@ -1095,14 +1238,16 @@ class CarHome(
                     setPadding(dp(10), dp(12), dp(10), dp(10))
                     isClickable = true
                     setOnClickListener {
-                        logger.log("ride app: music beside it: ${app.packageName}")
-                        dropMusicPicker()
-                        CarApps.noteOpened(context, app.packageName)
-                        onOpenSplit(app)
+                        if (app == null) openDrawer(pane) else pickFor(pane, app)
                     }
                 }
-                tile.addView(ImageView(ui).apply { setImageDrawable(app.icon) }, square(56))
-                tile.addView(oneLine(label(app.label, 13f, TEXT)), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+                if (app == null) {
+                    tile.addView(label("▦", 30f, TEXT, bold = true), square(56))
+                    tile.addView(oneLine(label(ui.getString(R.string.car_split_all), 13f, TEXT)), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+                } else {
+                    tile.addView(ImageView(ui).apply { setImageDrawable(app.icon) }, square(56))
+                    tile.addView(oneLine(label(app.label, 13f, TEXT)), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+                }
                 line.addView(tile, LinearLayout.LayoutParams(dp(96), ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) })
             }
             grid.addView(line)
@@ -1110,9 +1255,74 @@ class CarHome(
         page.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(8) })
         root.addView(page, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
         musicPicker = page
-        follow(page, split)
+        pickerPane = pane
+        follow(page, paneView(pane))
         nightShade.bringToFront()
         page.post { musicPickerTouch() }
+    }
+
+    /** [app] goes into [pane]; the other pane's app stays as it is. */
+    private fun pickFor(pane: Pane, app: CarApp) {
+        logger.log("split screen: ${app.packageName} on $pane")
+        dropMusicPicker()
+        splitTipSeen()
+        CarApps.noteOpened(context, app.packageName)
+        if (pane == Pane.SPLIT) {
+            splitPkg = app.packageName
+            onOpenSplit(app)
+        } else {
+            openMain(app)
+        }
+    }
+
+    /** The middle bar's (or the lit rail button's) menu: change either side's app, swap sides, or close. */
+    private fun openSplitMenu() {
+        if (drawer != null || !splitOn) return
+        logger.log("split screen menu")
+        val page = FrameLayout(ui).apply {
+            setBackgroundColor(0xB3000000.toInt())
+            isClickable = true
+            setOnClickListener { closeDrawer() }
+        }
+        val card = LinearLayout(ui).apply {
+            orientation = LinearLayout.VERTICAL
+            background = round(MENU_BG, 24)
+            setPadding(dp(18), dp(16), dp(18), dp(18))
+            isClickable = true
+        }
+        val head = LinearLayout(ui).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(label(ui.getString(R.string.car_split_menu), 20f, TEXT, bold = true).apply { gravity = Gravity.START },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(roundButton("✕", CARD, TEXT, 20f) { closeDrawer() }, square(48))
+        card.addView(head)
+        fun option(pkg: String?, symbol: String, text: String, onClick: () -> Unit) {
+            val row = LinearLayout(ui).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = round(CARD, 16)
+                setPadding(dp(14), 0, dp(14), 0)
+                isClickable = true
+                setOnClickListener { closeDrawer(); onClick() }
+            }
+            val icon = pkg?.let { CarApps.forPackage(context, it)?.icon }
+            row.addView(if (icon != null) ImageView(ui).apply { setImageDrawable(icon) } else label(symbol, 22f, TEXT, bold = true), square(36))
+            row.addView(oneLine(label(text, 17f, TEXT, bold = true).apply { gravity = Gravity.START }),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(14) })
+            card.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)).apply { topMargin = dp(10) })
+        }
+        val left = paneAt(left = true)
+        val right = paneAt(left = false)
+        option(paneApp(left), "◧", ui.getString(R.string.car_split_change_left)) { showPanePicker(left) }
+        option(paneApp(right), "◨", ui.getString(R.string.car_split_change_right)) { showPanePicker(right) }
+        option(null, "⇄", ui.getString(R.string.car_split_swap)) { swapPanes() }
+        option(null, "✕", ui.getString(R.string.car_split_close)) { closeSplit() }
+        page.addView(card, FrameLayout.LayoutParams(minOf(dp(MENU_WIDTH), width - railWidth - dp(32)), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply {
+            leftMargin = railWidth / 2
+        })
+        onAppsTouch(false)
+        root.addView(page, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        nightShade.bringToFront()
+        drawer = page
     }
 
     /** Its touches are ours, not the empty pane's underneath (one hole at a time: a message card wins). */
@@ -1210,11 +1420,9 @@ class CarHome(
         val track = runCatching { NowPlaying.shown(context) }.getOrNull()
         musicPackage = track?.packageName
         if (track?.playing == true) musicAt = SystemClock.elapsedRealtime()
-        val wanted = if (CarApps.railPicked(context)) CarApps.rail(context) else buildList {
-            CarApps.mapApp(context)?.let { add(it) }
-            track?.packageName?.let { pkg -> CarApps.forPackage(context, pkg)?.let { add(it) } }
-            addAll(CarApps.load(context))
-        }.distinctBy { it.packageName }.take(SHORTCUTS)
+        // Always the same apps in the same places, so the driver finds them without looking: the playing
+        // app used to slip in second and push the rest down. Long-press one to change them.
+        val wanted = CarApps.rail(context).distinctBy { it.packageName }.take(SHORTCUTS)
         val key = wanted.joinToString(",") { it.packageName }
         if (key != shownShortcuts) {
             shownShortcuts = key
@@ -1229,6 +1437,13 @@ class CarHome(
                         logger.log("rail: ${app.packageName}")
                         openCounted(app)
                     }
+                    // Changing the favorites from the car: the app list, where a long press adds or removes.
+                    setOnLongClickListener {
+                        logger.log("rail: edit favorites")
+                        closeDrawer()
+                        openDrawer()
+                        true
+                    }
                 }, square(56).apply { topMargin = dp(8) })
             }
             shortcuts.post { fitShortcuts() }
@@ -1240,6 +1455,7 @@ class CarHome(
     /** Hides the shortcuts that don't fit the rail's room for them. */
     private fun fitShortcuts() {
         val slots = maxOf(1, shortcuts.height / dp(64))
+        railSlots = slots
         for (i in 0 until shortcuts.childCount) shortcuts.getChildAt(i).visibility = if (i < slots) View.VISIBLE else View.GONE
     }
 
@@ -1299,10 +1515,12 @@ class CarHome(
     private companion object {
         const val RAIL = 84
         const val COLUMN = 400
-        const val DIVIDER = 24
+        const val DIVIDER = 32
         const val CORNER = 20
         const val MIN_RATIO = 0.3f
         const val SHORTCUTS = 6
+        /** "sáb 6 dic": in the phone's language. */
+        const val DATE_FORMAT = "EEE d MMM"
         const val TICK_MS = 2_000L
         const val STALE_MS = 5_000L
         val BG = Color.parseColor("#FF0B0F16")
@@ -1328,6 +1546,14 @@ class CarHome(
         /** After the ride app opens, so the split comes once it's on screen. */
         const val OFFER_MUSIC_DELAY_MS = 1_500L
         const val MUSIC_PER_ROW = 3
+        /** Apps offered in a pane's picker, with "Todas" after them: two rows of three. */
+        const val PICK_APPS = 5
+        /** Under this, a touch on the middle bar is a tap (the menu), not a drag. */
+        const val TAP_SLOP = 10
+        const val MENU_WIDTH = 440
+        const val DRAWER_GUARD_MS = 450L
+        val MENU_BG = Color.parseColor("#FF161C27")
+        val SPLIT_ON = Color.parseColor("#6660A5FA")
         const val SPLIT_TIP_SEEN = "split_tip_seen"
         const val SAVER_IDLE_MS = 5 * 60_000L
         /** A fix older than this says nothing about moving (parked indoors, no GPS). */

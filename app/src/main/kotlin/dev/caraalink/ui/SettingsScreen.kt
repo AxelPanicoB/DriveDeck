@@ -1,5 +1,7 @@
 package dev.caraalink.ui
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
 import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -68,10 +71,13 @@ import dev.caraalink.update.UpdateChecker
 fun SubScreen(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Surface(Modifier.fillMaxSize().dashGlow(Dash.GlowIdle), color = Color.Transparent, contentColor = Dash.Text) {
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
-            Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = Dash.Blue) }
-                Spacer(Modifier.width(2.dp))
-                Text(title.uppercase(), color = Dash.Blue, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
+            // Same look as the home bar: a round button and the title in plain words.
+            Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack, modifier = Modifier.size(48.dp).clip(CircleShape).background(Dash.Tile)) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.car_pick_back), tint = Color(0xFFC9CDD3))
+                }
+                Spacer(Modifier.width(14.dp))
+                Text(title, color = Dash.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), content = content)
         }
@@ -79,9 +85,10 @@ fun SubScreen(title: String, onBack: () -> Unit, content: @Composable ColumnScop
 }
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onHelp: () -> Unit, onAbout: () -> Unit, onSupport: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onHelp: () -> Unit, onAbout: () -> Unit, onSupport: () -> Unit, onMyCar: () -> Unit = {}, onPrivacy: () -> Unit = {}) {
     val context = LocalContext.current
     SubScreen(stringResource(R.string.settings), onBack) {
+        MyCarRow(onMyCar)
         WirelessCarRow()
         VideoGroup()
         CarHomeGroup()
@@ -92,11 +99,28 @@ fun SettingsScreen(onBack: () -> Unit, onHelp: () -> Unit, onAbout: () -> Unit, 
             }
             SettingsRow(painterResource(R.drawable.ic_help), stringResource(R.string.help), onClick = onHelp)
             SettingsRow(rememberVectorPainter(Icons.Rounded.Info), stringResource(R.string.settings_about), onClick = onAbout)
+            SettingsRow(rememberVectorPainter(Icons.Rounded.Lock), stringResource(R.string.settings_privacy), onClick = onPrivacy)
             SettingsRow(painterResource(R.drawable.ic_tune), stringResource(R.string.settings_advanced)) {
                 context.startActivity(Intent(context, SettingsActivity::class.java))
             }
         }
-        Byline(Modifier.padding(horizontal = 24.dp, vertical = 16.dp))
+        // Only the build (it shows in screenshots users send); "Basado en AA Bridge" lives in About.
+        Text(
+            "DriveDeck v${dev.caraalink.BuildConfig.VERSION_NAME} (${dev.caraalink.BuildConfig.GIT_SHA})",
+            color = Dash.Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+        )
+    }
+}
+
+/** "Tu carro": the brand, model and paint shown on the home screen. */
+@Composable
+private fun MyCarRow(onClick: () -> Unit) {
+    val context = LocalContext.current
+    val car = dev.caraalink.settings.CarProfile.get(context)
+    val paint = car?.paint?.let { stringResource(it.name) }
+    val summary = listOfNotNull(car?.title, paint).joinToString(" · ").ifEmpty { stringResource(R.string.settings_my_car_none) }
+    DashGroup {
+        SettingsRow(painterResource(R.drawable.ic_car), stringResource(R.string.settings_my_car), summary, onClick)
     }
 }
 
@@ -219,6 +243,10 @@ private fun CarHomeGroup() {
     var notices by remember { mutableStateOf(AppSettings.carNotices(context) == true) }
     var nightDim by remember { mutableStateOf(AppSettings.nightDim(context)) }
     var saver by remember { mutableStateOf(AppSettings.screenSaver(context)) }
+    var debugGuard by remember { mutableStateOf(AppSettings.debugGuard(context)) }
+    var touchGuard by remember { mutableStateOf(AppSettings.touchGuard(context)) }
+    var usbKick by remember { mutableStateOf(AppSettings.usbKick(context)) }
+    val canGuard = remember { dev.caraalink.shell.DebugGuard.canToggle(context) }
     var pickingTheme by remember { mutableStateOf(false) }
     var photoMenu by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -298,6 +326,52 @@ private fun CarHomeGroup() {
                 Switch(checked = saver, onCheckedChange = {
                     saver = it
                     AppSettings.setScreenSaver(context, it)
+                })
+            },
+        )
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            headlineContent = { Text(stringResource(R.string.settings_debug_guard), style = MaterialTheme.typography.bodyLarge) },
+            supportingContent = {
+                Text(stringResource(if (canGuard) R.string.settings_debug_guard_body else R.string.settings_debug_guard_need), color = Dash.Muted)
+            },
+            leadingContent = { Icon(rememberVectorPainter(Icons.Rounded.Info), contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            trailingContent = {
+                Switch(checked = debugGuard && canGuard, enabled = canGuard, onCheckedChange = {
+                    debugGuard = it
+                    AppSettings.setDebugGuard(context, it)
+                    // Turned off while debugging is off: put it back now, not at the next car.
+                    if (!it) dev.caraalink.shell.DebugGuard.restore(context)
+                })
+            },
+        )
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            headlineContent = { Text(stringResource(R.string.settings_touch_guard), style = MaterialTheme.typography.bodyLarge) },
+            supportingContent = {
+                Text(stringResource(if (canGuard) R.string.settings_touch_guard_body else R.string.settings_debug_guard_need), color = Dash.Muted)
+            },
+            leadingContent = { Icon(rememberVectorPainter(Icons.Rounded.Info), contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            trailingContent = {
+                Switch(checked = touchGuard && canGuard, enabled = canGuard, onCheckedChange = {
+                    touchGuard = it
+                    AppSettings.setTouchGuard(context, it)
+                    // Turned off while the touch service is off: put it back now, not at the next car.
+                    if (!it) dev.caraalink.service.TouchGuard.restore(context)
+                })
+            },
+        )
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            headlineContent = { Text(stringResource(R.string.settings_usb_kick), style = MaterialTheme.typography.bodyLarge) },
+            supportingContent = { Text(stringResource(R.string.settings_usb_kick_body), color = Dash.Muted) },
+            leadingContent = { Icon(rememberVectorPainter(Icons.Rounded.Info), contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            trailingContent = {
+                Switch(checked = usbKick, onCheckedChange = {
+                    usbKick = it
+                    AppSettings.setUsbKick(context, it)
+                    // Tell the running helper now; a stopped one hears it on the next connection.
+                    Thread { dev.caraalink.shell.CarShell.Client.open(context)?.close() }.start()
                 })
             },
         )

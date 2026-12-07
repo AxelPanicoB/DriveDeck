@@ -10,6 +10,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -282,9 +283,24 @@ class QdTransport(
         logger.log("QD session closed: $reason (reads=$reads videoFrames=$framesSent)")
         writer?.interrupt()
         timer?.interrupt()
+        hostCalls.shutdown()
         conn.close()
         onClosed(reason)
     }
+
+    /**
+     * Starting the video can take seconds (waiting for the car apps helper). Done here, in order, never on
+     * the reader: while it waited, the car's PlayStatus went unread and the car stopped asking (Samsung, 2.1.7).
+     */
+    private val hostCalls = Executors.newSingleThreadExecutor { r -> Thread(r, "QDLink-host").apply { isDaemon = true } }
+
+    private fun onHost(call: () -> Unit) {
+        if (closed.get()) return
+        runCatching { hostCalls.execute { if (!closed.get()) runCatching(call).onFailure { logger.log("QD host call failed: $it") } } }
+    }
+
+    /** Tests: waits until the calls handed to the host so far are done. */
+    internal fun awaitHostCalls() { hostCalls.submit {}.get() }
 
     private fun send(frame: ByteArray, video: Boolean = false) {
         if (closed.get()) return
@@ -424,9 +440,9 @@ class QdTransport(
             "VIDEO_CTRL" -> if (para.optInt("PlayStatus") == 1) {
                 playing = true
                 if (!configured) configure()
-                host.onDataStreamOpen(video)
+                onHost { host.onDataStreamOpen(video) }
             }
-            "KEY_FRAME_REQ" -> host.onStartVideo()
+            "KEY_FRAME_REQ" -> onHost { host.onStartVideo() }
             "BT_ADDR" -> {
                 val mac = para.optString("BluetoothAddr")
                 val context = CarSignals.context
@@ -526,9 +542,9 @@ class QdTransport(
                     }
                     configure()
                 }
-                host.onDataStreamOpen(video)
+                onHost { host.onDataStreamOpen(video) }
             }
-            QdBin.CMD_KEY_FRAME -> host.onStartVideo()
+            QdBin.CMD_KEY_FRAME -> onHost { host.onStartVideo() }
             QdBin.CMD_LAND_MODE -> {
                 send(QdBin.reply(b, 76).putInt(192, value).putInt(196, 1).array())
                 logger.log("QD TX: LandMode $value ok")
@@ -608,7 +624,8 @@ class QdTransport(
         configured = true
         binScreen?.let { lastCapture = Capture(it, fps, bitRate, interval) }
         logger.log("QD video: ${carW}x$carH fps=${videoFps()} bitRate=${videoBitRate()} (car asked fps=$fps bitRate=$bitRate interval=$interval type=$encodingType)")
-        host.onCaptureConfig(CaptureConfig(carW, carH, videoFps(), 1, videoBitRate(), 0, 0, 0, align = 2))
+        val config = CaptureConfig(carW, carH, videoFps(), 1, videoBitRate(), 0, 0, 0, align = 2)
+        onHost { host.onCaptureConfig(config) }
     }
 
     // QDLink 1.9.8's defaults when the car asks for nothing.

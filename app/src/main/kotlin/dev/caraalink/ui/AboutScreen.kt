@@ -34,17 +34,7 @@ fun AboutScreen(onBack: () -> Unit) {
     SubScreen(stringResource(R.string.settings_about), onBack) {
         Column(Modifier.padding(horizontal = 24.dp)) {
             Spacer(Modifier.height(24.dp))
-            Box(
-                Modifier.size(72.dp).background(Dash.GlowBlue, RoundedCornerShape(22.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_stat_bridge),
-                    contentDescription = null,
-                    tint = Dash.Blue,
-                    modifier = Modifier.size(42.dp),
-                )
-            }
+            androidx.compose.foundation.Image(painterResource(R.drawable.ic_logo), contentDescription = null, modifier = Modifier.size(72.dp))
             Spacer(Modifier.height(16.dp))
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, color = Dash.Text)
             Text(BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodyLarge, color = Dash.Muted)

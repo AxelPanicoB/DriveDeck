@@ -8,6 +8,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -77,21 +78,22 @@ fun BatteryBanner(modifier: Modifier = Modifier) {
     }
     if (hidden || (ours && aa)) return
 
-    val ink = Color(0xFF1A0F02)
+    val ink = Dash.Text
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Dash.Amber)
+        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Dash.Tile)
+            .border(1.dp, Dash.Amber.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
             .clickable { fixBattery(context, ours) }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Rounded.Warning, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
+        Icon(Icons.Rounded.Warning, contentDescription = null, tint = Dash.Amber, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.battery_title), color = ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(2.dp))
             Text(
                 stringResource(if (ours) R.string.battery_body_aa else R.string.battery_body_ours),
-                color = ink, fontSize = 13.sp,
+                color = Dash.Muted, fontSize = 13.sp,
             )
         }
         Spacer(Modifier.width(8.dp))

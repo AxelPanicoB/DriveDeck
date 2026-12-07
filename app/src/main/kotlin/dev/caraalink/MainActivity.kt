@@ -20,6 +20,7 @@ import dev.caraalink.aa.AaVersionProbe
 import dev.caraalink.service.UsbLinkForegroundService
 import dev.caraalink.settings.AppSettings
 import dev.caraalink.ui.AboutScreen
+import dev.caraalink.ui.CarPickerScreen
 import dev.caraalink.ui.HelpScreen
 import dev.caraalink.ui.HomeScreen
 import dev.caraalink.ui.NearbyCarsScreen
@@ -29,7 +30,7 @@ import dev.caraalink.ui.SupportDialog
 import dev.caraalink.support.SupportAsk
 import dev.caraalink.ui.theme.AaBridgeTheme
 
-enum class Screen { SETUP, HOME, SETTINGS, HELP, ABOUT, NEARBY }
+enum class Screen { SETUP, HOME, SETTINGS, HELP, ABOUT, NEARBY, CAR, PRIVACY, GARAGE, CARS }
 
 /** The phone app: one Compose activity; also where Android sends the car's USB attach. */
 class MainActivity : ComponentActivity() {
@@ -40,6 +41,8 @@ class MainActivity : ComponentActivity() {
 
     private var supportBanner by mutableStateOf(false)
     private var supportPopup by mutableStateOf(false)
+    /** The service reminder was tapped: show "Mi carro". */
+    private var openGarage by mutableStateOf(false)
     // Set where the intent arrives (onCreate/onNewIntent), read in onResume: onStart runs before onNewIntent.
     private var carLaunchPending = false
 
@@ -57,39 +60,58 @@ class MainActivity : ComponentActivity() {
         maybeAutoStartOnAttach(intent, recreated = savedInstanceState != null)
         maybeStartAaTls(intent)
         carLaunchPending = launchedByCar(intent)
-        val firstScreen = if (AppSettings.setupComplete(this)) Screen.HOME else Screen.SETUP
+        val firstScreen = when {
+            !AppSettings.setupComplete(this) -> Screen.SETUP
+            // Drivers who set up before "Tu carro" existed get asked once too.
+            !dev.caraalink.settings.CarProfile.asked(this) && !launchedByCar(intent) -> Screen.CAR
+            else -> Screen.HOME
+        }
         setContent {
             AaBridgeTheme {
                 var screen by rememberSaveable { mutableStateOf(firstScreen) }
                 var fromSettings by rememberSaveable { mutableStateOf(false) }
+                var fromCars by rememberSaveable { mutableStateOf(false) }
                 var nearbyFrom by rememberSaveable { mutableStateOf(Screen.HOME) }
+                var garageSection by rememberSaveable { mutableStateOf<dev.caraalink.ui.GarageSection?>(null) }
                 val back = {
                     screen = when {
                         screen == Screen.NEARBY -> nearbyFrom
-                        fromSettings && (screen == Screen.HELP || screen == Screen.ABOUT) -> Screen.SETTINGS
+                        fromSettings && (screen == Screen.HELP || screen == Screen.ABOUT || screen == Screen.PRIVACY) -> Screen.SETTINGS
                         else -> Screen.HOME
                     }
                     if (screen == Screen.HOME) fromSettings = false
                 }
                 val openNearby = { from: Screen -> nearbyFrom = from; screen = Screen.NEARBY }
-                BackHandler(enabled = screen != Screen.HOME && screen != Screen.SETUP) { back() }
+                if (openGarage) {
+                    openGarage = false
+                    if (screen == Screen.HOME || screen == Screen.SETTINGS) { fromSettings = false; garageSection = null; screen = Screen.GARAGE }
+                }
+                BackHandler(enabled = screen != Screen.HOME && screen != Screen.SETUP && screen != Screen.CAR) { back() }
                 when (screen) {
-                    Screen.SETUP -> SetupScreen(onDone = { screen = Screen.HOME }, onOpenNearby = { openNearby(Screen.SETUP) })
+                    Screen.SETUP -> SetupScreen(onDone = { screen = if (dev.caraalink.settings.CarProfile.asked(this@MainActivity)) Screen.HOME else Screen.CAR }, onOpenNearby = { openNearby(Screen.SETUP) })
                     Screen.HOME -> HomeScreen(
                         onOpenSettings = { screen = Screen.SETTINGS },
                         onOpenNearby = { openNearby(Screen.HOME) },
                         showSupportBanner = supportBanner,
                         onOpenSupport = { supportPopup = true },
                         onOpenHelp = { screen = Screen.HELP },
+                        onOpenGarage = { garageSection = it; screen = Screen.GARAGE },
+                        onOpenCars = { screen = Screen.CARS },
                     )
                     Screen.SETTINGS -> SettingsScreen(
                         onBack = back,
                         onHelp = { fromSettings = true; screen = Screen.HELP },
                         onAbout = { fromSettings = true; screen = Screen.ABOUT },
+                        onMyCar = { fromSettings = true; screen = Screen.CAR },
+                        onPrivacy = { fromSettings = true; screen = Screen.PRIVACY },
                         onSupport = { supportPopup = true },
                     )
                     Screen.HELP -> HelpScreen(onBack = back, onRunSetup = { fromSettings = false; screen = Screen.SETUP })
                     Screen.ABOUT -> AboutScreen(onBack = back)
+                    Screen.PRIVACY -> dev.caraalink.ui.PrivacyScreen(onBack = back)
+                    Screen.GARAGE -> dev.caraalink.ui.GarageScreen(onBack = back, section = garageSection)
+                    Screen.CAR -> CarPickerScreen(onDone = { screen = if (fromCars) Screen.CARS else if (fromSettings) Screen.SETTINGS else Screen.HOME; fromCars = false })
+                    Screen.CARS -> dev.caraalink.ui.CarsScreen(onBack = back, onEdit = { fromCars = true; screen = Screen.CAR })
                     Screen.NEARBY -> NearbyCarsScreen(onBack = back, onConnecting = { screen = Screen.HOME })
                 }
                 if (supportPopup) SupportDialog(
@@ -198,6 +220,12 @@ class MainActivity : ComponentActivity() {
         supportBanner = false
         supportPopup = false
         carLaunchPending = false
+        if (intent?.getBooleanExtra(dev.caraalink.service.CarReminders.EXTRA_OPEN_GARAGE, false) == true) {
+            intent?.removeExtra(dev.caraalink.service.CarReminders.EXTRA_OPEN_GARAGE)
+            intent?.getStringExtra(dev.caraalink.service.CarReminders.EXTRA_CAR)?.let { dev.caraalink.settings.Cars.select(this, it) }
+            openGarage = true
+        }
+        dev.caraalink.service.CarReminders.check(this)
     }
 
     override fun onStart() {

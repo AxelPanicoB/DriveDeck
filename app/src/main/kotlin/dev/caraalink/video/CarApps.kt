@@ -89,6 +89,11 @@ object CarApps {
 
     fun setSplitRatio(context: Context, ratio: Float) = prefs(context).edit().putFloat("split_ratio", ratio).apply()
 
+    /** Split screen: the second pane goes on the left, as the driver last left it. */
+    fun splitSwapped(context: Context): Boolean = prefs(context).getBoolean("split_swapped", false)
+
+    fun setSplitSwapped(context: Context, swapped: Boolean) = prefs(context).edit().putBoolean("split_swapped", swapped).apply()
+
     // --- how often each app was opened on the car, for the drawer's "most used" row ---
 
     private fun uses(context: Context): Map<String, Int> =
@@ -134,18 +139,27 @@ object CarApps {
         prefs(context).getString("rail", null)?.split(',')?.filter { it.isNotEmpty() }
 
     /** Packages on the car's rail, in order. */
-    fun railPackages(context: Context): List<String> = picked(context)
-        ?: (listOfNotNull(mapApp(context)?.packageName) + load(context).map { it.packageName }).distinct().take(RAIL_MAX)
+    fun railPackages(context: Context): List<String> = picked(context) ?: defaultRail(context)
+
+    /** Until the driver picks: the map, their music app, YouTube, then the ride apps. Same order every time. */
+    private fun defaultRail(context: Context): List<String> {
+        val music = MUSIC_APPS.filter { it != YOUTUBE }.firstOrNull { forPackage(context, it) != null }
+        val youtube = YOUTUBE.takeIf { forPackage(context, it) != null }
+        return (listOfNotNull(mapApp(context)?.packageName, music, youtube) + load(context).map { it.packageName })
+            .distinct().take(RAIL_MAX)
+    }
+
+    private const val YOUTUBE = "com.google.android.youtube"
 
     /** Whether the driver arranged the rail themselves (else it follows what's playing too). */
     fun railPicked(context: Context) = picked(context) != null
 
     fun rail(context: Context): List<CarApp> = railPackages(context).mapNotNull { forPackage(context, it) }
 
-    /** Puts [pkg] on the rail or takes it off; false when the rail is already full. */
-    fun toggleRail(context: Context, pkg: String): Boolean {
+    /** Puts [pkg] on the rail or takes it off; false when the rail already holds [max] (what the car shows). */
+    fun toggleRail(context: Context, pkg: String, max: Int = RAIL_MAX): Boolean {
         val list = railPackages(context).toMutableList()
-        if (pkg in list) list.remove(pkg) else if (list.size >= RAIL_MAX) return false else list.add(pkg)
+        if (pkg in list) list.remove(pkg) else if (list.size >= max.coerceAtMost(RAIL_MAX)) return false else list.add(pkg)
         prefs(context).edit().putString("rail", list.joinToString(",")).apply()
         return true
     }

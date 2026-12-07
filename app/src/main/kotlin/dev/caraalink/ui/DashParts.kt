@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -103,7 +104,7 @@ fun Telltale(icon: Painter, label: String, lamp: Lamp) {
     val color = when (lamp) {
         Lamp.ON -> Dash.Blue
         Lamp.ALERT -> Dash.Amber
-        Lamp.OFF -> Color(0xFF334155)
+        Lamp.OFF -> Dash.Off
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
@@ -114,42 +115,29 @@ fun Telltale(icon: Painter, label: String, lamp: Lamp) {
         ) {
             Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
         }
-        Text(label.uppercase(), color = if (lamp == Lamp.OFF) Color(0xFF64748B) else Dash.Muted, fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
+        Text(label.uppercase(), color = if (lamp == Lamp.OFF) Dash.Off else Dash.Muted, fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
     }
 }
 
-/** The main action when things are fine: a teal outline that glows. */
+/** The main action when things are fine: a solid blue pill. */
 @Composable
 fun GlowButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier
             .fillMaxWidth()
             .height(54.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Dash.Blue.copy(alpha = 0.07f))
-            .border(BorderStroke(1.5.dp, Dash.Blue.copy(alpha = 0.85f)), RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(27.dp))
+            .background(Dash.Blue)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = Dash.Blue, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+        Text(text, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     }
 }
 
-/** The main action when something needs the driver. */
+/** The main action when something needs the driver: the same blue pill, the text above says what is wrong. */
 @Composable
-fun AmberButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(54.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Brush.horizontalGradient(listOf(Dash.Amber, Dash.Orange)))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, color = Color(0xFF1A0F02), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
-    }
-}
+fun AmberButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) = GlowButton(text, onClick, modifier)
 
 /** The quiet secondary action under the main one. */
 @Composable
@@ -173,20 +161,41 @@ fun Byline(modifier: Modifier = Modifier) {
     )
 }
 
-/** "AA BRIDGE" wordmark with the settings gear. */
+/** The logo and name. "Basado en AA Bridge" and the build live in About and at the foot of Settings. */
 @Composable
-fun DashTopBar(onOpenSettings: () -> Unit) {
+fun Wordmark(modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.foundation.Image(
+            androidx.compose.ui.res.painterResource(R.drawable.ic_logo), contentDescription = null,
+            modifier = Modifier.size(39.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(stringResource(R.string.app_name), color = Dash.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp)
+    }
+}
+
+/** The menu button, the wordmark, and the settings gear in its round button. [menuAlert]: a dot on the menu. */
+@Composable
+fun DashTopBar(onOpenSettings: () -> Unit, onOpenMenu: (() -> Unit)? = null, menuAlert: Boolean = false) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 8.dp),
+        Modifier.fillMaxWidth().padding(start = if (onOpenMenu != null) 16.dp else 20.dp, end = 16.dp, top = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column {
-            Text(stringResource(R.string.app_name).uppercase(), color = Dash.Blue, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
-            Byline()
+        if (onOpenMenu != null) {
+            Box {
+                IconButton(onClick = onOpenMenu, modifier = Modifier.size(59.dp).clip(CircleShape).background(Dash.Tile)) {
+                    Icon(Icons.Rounded.Menu, contentDescription = stringResource(R.string.menu_open), tint = Color(0xFFC9CDD3), modifier = Modifier.size(37.dp))
+                }
+                if (menuAlert) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(12.dp).clip(CircleShape).background(Dash.Amber))
+            }
+            Spacer(Modifier.width(14.dp))
         }
-        IconButton(onClick = onOpenSettings) {
-            Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.settings), tint = Dash.Blue)
+        Wordmark(Modifier.weight(1f))
+        IconButton(
+            onClick = onOpenSettings,
+            modifier = Modifier.size(59.dp).clip(CircleShape).background(Dash.Tile),
+        ) {
+            Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.settings), tint = Color(0xFFC9CDD3), modifier = Modifier.size(37.dp))
         }
     }
 }

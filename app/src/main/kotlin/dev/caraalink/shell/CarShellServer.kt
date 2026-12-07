@@ -98,6 +98,9 @@ object CarShellServer {
         apps.execute { restorePip() }
         apps.execute { allowAutostart() }
         Thread({ acceptLoop(server, apk) }, "car-shell-accept").start()
+        // A car that never asks for the accessory gets the USB reset, like replugging the cable.
+        UsbKick.busy = { out != null }
+        UsbKick.start()
         Looper.loop()
     }
 
@@ -186,6 +189,7 @@ object CarShellServer {
                 }
                 CarShell.OP_FOLLOW_PHONE -> followPhone()
                 CarShell.OP_RELAY_TOUCH -> relay = input.readBoolean()
+                CarShell.OP_USB_KICK -> UsbKick.enabled = input.readBoolean()
                 CarShell.OP_CHECK_TOUCH -> {
                     // A lone CANCEL on the phone's own screen: nothing is touching it, so nothing acts on it.
                     val ok = canInject(android.view.Display.DEFAULT_DISPLAY)
@@ -870,11 +874,22 @@ object CarShellServer {
         val holder = get.invoke(am, authority, 0, binder, "drivedeck") ?: error("provider not found")
         try {
             val provider = holder.javaClass.getField("provider").get(holder)!!
-            val call = provider.javaClass.methods.first {
-                it.name == "call" && it.parameterTypes.size == 5 && it.parameterTypes[0] == android.content.AttributionSource::class.java
-            }
-            val who = android.content.AttributionSource.Builder(android.os.Process.myUid()).setPackageName("com.android.shell").build()
-            val result = call.invoke(provider, who, authority, which, token, null) as android.os.Bundle?
+            // IContentProvider.call changed shape twice (seen failing on a Black Shark with Android 11):
+            //  12+: (AttributionSource, authority, method, arg, extras)
+            //  11:  (callingPkg, attributionTag, authority, method, arg, extras)
+            //  10:  (callingPkg, authority, method, arg, extras)
+            val calls = provider.javaClass.methods.filter { it.name == "call" }
+            val result = when {
+                android.os.Build.VERSION.SDK_INT >= 31 -> {
+                    val call = calls.first { it.parameterTypes.size == 5 && it.parameterTypes[0] == android.content.AttributionSource::class.java }
+                    val who = android.content.AttributionSource.Builder(android.os.Process.myUid()).setPackageName("com.android.shell").build()
+                    call.invoke(provider, who, authority, which, token, null)
+                }
+                android.os.Build.VERSION.SDK_INT == 30 -> calls.first { it.parameterTypes.size == 6 && it.parameterTypes[0] == String::class.java }
+                    .invoke(provider, "com.android.shell", null, authority, which, token, null)
+                else -> calls.first { it.parameterTypes.size == 5 && it.parameterTypes[0] == String::class.java }
+                    .invoke(provider, "com.android.shell", authority, which, token, null)
+            } as android.os.Bundle?
             result?.classLoader = android.view.Surface::class.java.classLoader
             @Suppress("DEPRECATION")
             result?.getParcelable<android.view.Surface>("surface")

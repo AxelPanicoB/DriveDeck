@@ -105,7 +105,9 @@ private fun driveDeckStep(context: Context, helperRunning: Boolean, touchBlocked
     !batteryFree(context) && !AppSettings.batterySkipped(context) -> 2
     !dev.caraalink.service.NowPlaying.hasAccess(context) && !AppSettings.musicSkipped(context) -> 3
     helperRunning -> when {
-        touchBlocked && !dev.caraalink.service.CarTouchService.enabled(context) -> 7
+        // Off because DriveDeck turned it off away from the car still counts as set up.
+        touchBlocked && !dev.caraalink.service.CarTouchService.enabled(context) &&
+            !dev.caraalink.service.TouchGuard.isOff(context) -> 7
         AppSettings.carConnectedOnce(context) -> 9
         else -> 8
     }
@@ -117,6 +119,8 @@ private fun driveDeckStep(context: Context, helperRunning: Boolean, touchBlocked
 private fun samsung() = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
 
 private fun xiaomi() = Build.MANUFACTURER.equals("xiaomi", ignoreCase = true)
+
+private fun colorOs() = Build.MANUFACTURER.lowercase() in setOf("oppo", "realme", "oneplus")
 
 private fun usbDebuggingOn(context: Context): Boolean =
     Settings.Global.getInt(context.contentResolver, Settings.Global.ADB_ENABLED, 0) == 1
@@ -260,6 +264,11 @@ private fun DriveDeckSetup(onDone: () -> Unit, onUseAa: () -> Unit) {
                         // Samsung's Auto Blocker turns debugging off and greys it out.
                         if (samsung()) {
                             Text(stringResource(R.string.dd_setup_samsung_blocker), style = MaterialTheme.typography.bodySmall, color = Dash.Amber)
+                            Spacer(Modifier.height(8.dp))
+                        }
+                        // ColorOS refuses the helper's permission grants unless permission monitoring is off.
+                        if (colorOs()) {
+                            Text(stringResource(R.string.dd_setup_coloros_monitoring), style = MaterialTheme.typography.bodySmall, color = Dash.Amber)
                             Spacer(Modifier.height(8.dp))
                         }
                         GlowButton(stringResource(R.string.dd_setup_pair_button), {

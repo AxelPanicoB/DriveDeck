@@ -129,6 +129,9 @@ class UsbLinkForegroundService : Service() {
                 Log.i(TAG, "detachStopRunnable: still unplugged after 30s, stopping")
                 stopping = true
                 stopSelfCleanly()
+                TouchGuard.offAfterCar(applicationContext)
+                CarReminders.check(applicationContext)
+                dev.caraalink.shell.DebugGuard.offAfterCar(applicationContext)
             }
             detachStopRunnable = runnable
             handler.postDelayed(runnable, 30_000L)
@@ -288,6 +291,10 @@ class UsbLinkForegroundService : Service() {
         }
         ConnectionStateHolder.update { it.copy(link = CarLink.CABLE, wireless = WirelessPhase.IDLE, suggestion = null) }
         Log.i(TAG, "beginSession: ${accessory.manufacturer}/${accessory.model}")
+        // Back at the car: debugging on again (if DriveDeck turned it off), before looking at the helper.
+        dev.caraalink.shell.DebugGuard.restore(applicationContext)
+        // And the touch service, for phones that play car touches through Accessibility.
+        TouchGuard.restore(applicationContext)
         // Every time, not only on a fresh plug-in: cars that reconnect take the helper down on some phones.
         helperAtCar(accessory)
         sniffer?.stop()

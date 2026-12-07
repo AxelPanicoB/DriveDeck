@@ -37,7 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger
 object CarShell {
 
     const val PORT = 47231
-    const val PROTOCOL = 9
+    const val PROTOCOL = 10
     const val PID_FILE = "/data/local/tmp/drivedeck_car.pid"
     private const val LEGACY_PID_FILE = "/data/local/tmp/aabridge_car.pid"
 
@@ -66,6 +66,8 @@ object CarShell {
     const val OP_RELAY_TOUCH = 18
     /** Whether the phone takes our touches, asked before any car: answered with MSG_TOUCH_CHECK. */
     const val OP_CHECK_TOUCH = 19
+    /** Whether the helper may reset the USB when a car never asks for the accessory (UsbKick). */
+    const val OP_USB_KICK = 20
 
     const val MSG_DISPLAY = 1
     const val MSG_FRAME = 2
@@ -140,6 +142,11 @@ object CarShell {
         val log = DiagnosticLogger(context, "car-shell")
         if (!dev.caraalink.settings.AppSettings.carApps(context) || !isPaired(context)) return true
         if (isRunning(context)) return true
+        // Debugging was turned off away from the car on purpose: the car turns it back on and starts the helper.
+        if (DebugGuard.isOff(context)) {
+            log.log("auto start: debugging is off away from the car, waiting for the car")
+            return true
+        }
         if (needsLocal(context) && localReady(context) && startLocal(context, waitMs = 3_000).isSuccess) {
             log.log("auto start: helper running (local port)")
             return true
@@ -230,6 +237,7 @@ object CarShell {
     /** Connects through Wireless debugging and starts the helper. Blocking, a few seconds. */
     fun start(context: Context): Result<Unit> = runCatching {
         val log = DiagnosticLogger(context, "car-shell")
+        DebugGuard.restore(context)
         // The local port stays open while USB debugging is on (until the phone restarts): no Wi-Fi needed.
         if (needsLocal(context) && localReady(context)) {
             val local = startLocal(context, waitMs = 3_000)
@@ -452,7 +460,7 @@ object CarShell {
                         return open2(context)
                     }
                     socket.soTimeout = 0
-                    Client(socket, input, output)
+                    Client(socket, input, output).also { it.usbKick(dev.caraalink.settings.AppSettings.usbKick(context)) }
                 } catch (_: Exception) {
                     runCatching { socket.close() }
                     null
@@ -473,7 +481,7 @@ object CarShell {
                     if (input.readInt() != PROTOCOL) error("old helper")
                     input.readUTF()
                     socket.soTimeout = 0
-                    Client(socket, input, output)
+                    Client(socket, input, output).also { it.usbKick(dev.caraalink.settings.AppSettings.usbKick(context)) }
                 } catch (_: Exception) {
                     runCatching { socket.close() }
                     null
@@ -553,6 +561,7 @@ object CarShell {
             }
             answer
         }.getOrNull()
+        fun usbKick(on: Boolean) = send { it.writeByte(OP_USB_KICK); it.writeBoolean(on) }
         fun relayTouch(on: Boolean) = send { it.writeByte(OP_RELAY_TOUCH); it.writeBoolean(on) }
         fun stopVideo() = send { it.writeByte(OP_STOP) }
 

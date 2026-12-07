@@ -236,6 +236,8 @@ class CarDisplay(
                 onAppsTouch = { appsTouch?.invoke(it) },
                 onOpenSplit = { openSplit(it) },
                 onSplitArea = { onSplitArea(it) },
+                // Split screen opened from the map home: the map is now the main pane's app.
+                onSplitStart = { mode = Mode.APP },
                 onTouchHole = { touchHole?.invoke(it) },
                 onAssistant = { followPhone?.invoke() },
             ).also { home = it }

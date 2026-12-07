@@ -75,6 +75,7 @@ class QdFramesTest {
             val host = FakeMirrorHost()
             val qd = QdTransport(mock(UsbAccessoryConnection::class.java), mock(DiagnosticLogger::class.java), host) {}
             blocks.forEach { onBin.invoke(qd, it.array(), ByteArray(0)) }
+            qd.awaitHostCalls()
             return host.capturedConfigs.last()
         }
         val screen = QdBin.block(QdBin.TYPE_SCREEN, 1).putInt(64, 1536).putInt(68, 576)
@@ -98,6 +99,7 @@ class QdFramesTest {
             QdBin.block(QdBin.TYPE_SCREEN, 1).putInt(64, 1536).putInt(68, 576),
             QdBin.block(QdBin.TYPE_CMD, 1).putInt(68, QdBin.CMD_PLAY_STATUS).putInt(72, 1),
         ).forEach { onBin.invoke(qd, it.array(), ByteArray(0)) }
+        qd.awaitHostCalls()
         assertTrue(host.capturedConfigs.isEmpty())
     }
 

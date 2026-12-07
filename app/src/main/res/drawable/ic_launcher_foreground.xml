@@ -4,13 +4,8 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- DriveDeck: a wide car screen with a navigation arrow, inside the adaptive-icon safe zone. -->
-    <path
-        android:pathData="M32,37 H76 A6,6 0 0 1 82,43 V65 A6,6 0 0 1 76,71 H32 A6,6 0 0 1 26,65 V43 A6,6 0 0 1 32,37 Z"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="5"
-        android:fillColor="#00000000" />
-    <path
-        android:pathData="M54,43 L63,64 L54,59 L45,64 Z"
-        android:fillColor="#FFFFFFFF" />
+    <!-- DriveDeck: a navigation arrow over two cards, inside the adaptive-icon safe zone. -->
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.55" android:pathData="M36,62 H72 A4,4 0 0 1 72,70 H36 A4,4 0 0 1 36,62 Z" />
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.3" android:pathData="M41,72 H67 A3,3 0 0 1 67,78 H41 A3,3 0 0 1 41,72 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M54,30 L66,58 L54,52 L42,58 Z" />
 </vector>
