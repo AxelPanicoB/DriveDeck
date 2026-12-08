@@ -30,3 +30,6 @@ usbmon-*.log
 
 # raw device logcat dumps (contain car/device IDs)
 cl*.txt
+
+# local code map for Claude, kept off the repo
+CLAUDE.md

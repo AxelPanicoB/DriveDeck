@@ -277,6 +277,7 @@ object CarShellServer {
                             appsDisplay = null
                             splitDisplay?.release()
                             splitDisplay = null
+                            phoneLayout.clear()
                         }
                     }
                 }
@@ -578,6 +579,7 @@ object CarShellServer {
         val pkg = component.substringBefore('/')
         // Phone-only portrait apps (Uber, DiDi...) would sit in a narrow strip: let them take the car's landscape shape.
         if (pkg != dev.caraalink.BuildConfig.APPLICATION_ID && landscapeOk.add(pkg)) fillCar(pkg)
+        fitDensity(displayId, pkg)
         tasks(displayId).filter { it.freeform && pkg !in it.packages }.forEach { run(listOf("am", "stack", "remove", it.id)) }
         if (pkg != dev.caraalink.BuildConfig.APPLICATION_ID) noPip(pkg)
         bringOver(displayId, pkg)
@@ -585,7 +587,8 @@ object CarShellServer {
         // Full screen unless asked otherwise: HyperOS leaves full-screen apps alone (Recents on the phone minimizes windows).
         args += listOf("--windowingMode", if (bounds != null) "5" else "1")
         // NEW_TASK | RESET_TASK_IF_NEEDED | EXCLUDE_FROM_RECENTS: car apps stay out of the phone's Recents,
-        // where swiping one away would close it on the car too.
+        // where swiping one away would close it on the car too. (Once the car leaves they drop behind the phone's
+        // home screen, where Android closes hidden tasks when another app opens; the music comes back on connecting.)
         args += listOf("-f", "0x10a00000", "-n", component)
         log("launch $component: ${run(args).lines().lastOrNull().orEmpty()}")
         if (bounds == null) return
@@ -618,7 +621,10 @@ object CarShellServer {
     /** Whether [pkg] has a media session playing right now. */
     private fun playing(pkg: String): Boolean =
         run(listOf("dumpsys", "media_session")).split(Regex("\n\\s*package=")).drop(1)
-            .any { it.substringBefore('\n').trim() == pkg && "state=PlaybackState {state=3" in it }
+            .any { it.substringBefore('\n').trim() == pkg && PLAYING_STATE.containsMatchIn(it) }
+
+    /** "state=3" on older Android, "state=PLAYING(3)" on newer (HyperOS on Android 16+): both mean playing. */
+    private val PLAYING_STATE = Regex("""state=PlaybackState \{state=(PLAYING\()?3\b""")
 
     /**
      * Google Maps navigating (and other apps) shrink to a floating window when another app opens over them:
@@ -839,7 +845,7 @@ object CarShellServer {
             log("apps display ${appsDisplay?.display?.displayId} ${w}x$h at $x,$y")
             appsDisplay?.display?.displayId?.let { keyboardHere(it) }
         } else {
-            if (vd.display.mode.physicalWidth != w || vd.display.mode.physicalHeight != h) vd.resize(w, h, appsDpi(h))
+            if (vd.display.mode.physicalWidth != w || vd.display.mode.physicalHeight != h) vd.resize(w, h, appsDpi(h, vd.display.displayId))
             vd.surface = surface
         }
         appsArea = if (appsDisplay != null) android.graphics.Rect(x, y, x + w, y + h) else null
@@ -850,7 +856,26 @@ object CarShellServer {
      * Android 16+ then lets phone-only portrait apps (Facebook, TikTok...) fill the space instead of a strip in
      * the middle; the compat overrides alone didn't move them.
      */
-    private fun appsDpi(height: Int) = minOf(carDpi, height * 160 / LARGE_SCREEN_DP).coerceAtLeast(120)
+    private fun appsDpi(height: Int, displayId: Int? = null) =
+        if (displayId != null && displayId in phoneLayout) carDpi
+        else minOf(carDpi, height * 160 / LARGE_SCREEN_DP).coerceAtLeast(120)
+
+    /** Apps displays showing a [WIDE_VIDEO_APPS] app, at the car's own density instead. */
+    private val phoneLayout: MutableSet<Int> = java.util.Collections.synchronizedSet(mutableSetOf())
+
+    /**
+     * As a large screen, YouTube (and the like) shows the video small with a list beside it. At the car's density
+     * it uses its phone layout, the video as wide as the pane: that for them, the large screen for everything else.
+     */
+    private fun fitDensity(displayId: Int, pkg: String) {
+        val vd = listOfNotNull(appsDisplay, splitDisplay).firstOrNull { it.display.displayId == displayId } ?: return
+        val wide = pkg in WIDE_VIDEO_APPS
+        if (wide == displayId in phoneLayout) return
+        if (wide) phoneLayout += displayId else phoneLayout -= displayId
+        val mode = vd.display.mode
+        vd.resize(mode.physicalWidth, mode.physicalHeight, appsDpi(mode.physicalHeight, displayId))
+        log("display $displayId: ${if (wide) "phone layout" else "large screen"} for $pkg")
+    }
 
     /** Puts the split pane's display at ([x], [y]) [w]x[h]; [w] 0 closes the split and the apps in it (they keep running). */
     private fun setSplitArea(x: Int, y: Int, w: Int, h: Int) {
@@ -861,8 +886,20 @@ object CarShellServer {
             val vd = splitDisplay ?: return
             vd.surface = null
             // Hidden windows would keep an app on a display nobody sees, where opening it again wouldn't show it.
+            // But closing the window stops a music app (Spotify stops as when swiped away from Recents): drivers
+            // heard the music stop on leaving the split screen. A music app playing stays, out of sight; opening
+            // it again brings it over (bringOver), and when the car leaves it goes to the phone with the rest.
             val id = vd.display.displayId
-            apps.execute { tasks(id).forEach { run(listOf("am", "stack", "remove", it.id)) } }
+            apps.execute {
+                tasks(id).forEach { t ->
+                    val pkg = t.packages.firstOrNull().orEmpty()
+                    if (pkg !in VIDEO_APPS && t.packages.any { playing(it) }) {
+                        log("split closed: $pkg playing, kept in the background")
+                    } else {
+                        run(listOf("am", "stack", "remove", t.id))
+                    }
+                }
+            }
             return
         }
         val surface = appsSurface("split") ?: return log("split area: DriveDeck gave no surface")
@@ -873,7 +910,7 @@ object CarShellServer {
             log("split display ${splitDisplay?.display?.displayId} ${w}x$h at $x,$y")
             splitDisplay?.display?.displayId?.let { keyboardHere(it) }
         } else {
-            if (vd.display.mode.physicalWidth != w || vd.display.mode.physicalHeight != h) vd.resize(w, h, appsDpi(h))
+            if (vd.display.mode.physicalWidth != w || vd.display.mode.physicalHeight != h) vd.resize(w, h, appsDpi(h, vd.display.displayId))
             vd.surface = surface
         }
         splitArea = if (splitDisplay != null) android.graphics.Rect(x, y, x + w, y + h) else null
@@ -953,6 +990,18 @@ object CarShellServer {
     /** HyperOS/MIUI's own app op for "autostart". */
     private const val MIUI_AUTOSTART = "10008"
     private const val FOLLOW_MS = 25_000L
+    /** Video apps: closing the split screen closes them, sound and all, even while playing. */
+    private val VIDEO_APPS = setOf(
+        "com.google.android.youtube", "com.facebook.katana", "com.instagram.android", "com.zhiliaoapp.musically",
+        "com.ss.android.ugc.trill", "com.netflix.mediaclient", "com.disney.disneyplus", "com.amazon.avod.thirdpartyclient",
+        "com.hbo.hbonow", "com.wbd.stream", "com.crunchyroll.crunchyroid", "tv.twitch.android.app", "com.google.android.apps.youtube.kids",
+    )
+    /** Landscape video apps: their phone layout fills the pane with the video (see [fitDensity]). */
+    private val WIDE_VIDEO_APPS = setOf(
+        "com.google.android.youtube", "com.google.android.apps.youtube.kids", "com.netflix.mediaclient",
+        "com.disney.disneyplus", "com.amazon.avod.thirdpartyclient", "com.hbo.hbonow", "com.wbd.stream",
+        "com.crunchyroll.crunchyroid", "tv.twitch.android.app",
+    )
     /** Navigation apps: on the car while it's connected. */
     private val NAV_APPS = setOf("com.google.android.apps.maps", "com.waze", "com.google.android.apps.mapslite")
     private val ASSISTANTS = setOf(

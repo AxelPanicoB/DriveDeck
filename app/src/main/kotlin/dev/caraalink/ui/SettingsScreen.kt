@@ -1,5 +1,7 @@
 package dev.caraalink.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
 import android.content.Intent
@@ -49,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.painterResource
@@ -66,11 +69,14 @@ import dev.caraalink.R
 import dev.caraalink.settings.SettingsActivity
 import dev.caraalink.update.UpdateChecker
 
+/** Widest a page's content gets, with the phone turned sideways. */
+internal val PAGE_MAX_WIDTH = 640.dp
+
 /** Page with a back arrow and a title; Settings, Help and About share it. */
 @Composable
 fun SubScreen(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Surface(Modifier.fillMaxSize().dashGlow(Dash.GlowIdle), color = Color.Transparent, contentColor = Dash.Text) {
-        Column(Modifier.fillMaxSize().systemBarsPadding()) {
+        Column(Modifier.fillMaxSize().systemBarsPadding().displayCutoutPadding()) {
             // Same look as the home bar: a round button and the title in plain words.
             Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack, modifier = Modifier.size(48.dp).clip(CircleShape).background(Dash.Tile)) {
@@ -79,7 +85,10 @@ fun SubScreen(title: String, onBack: () -> Unit, content: @Composable ColumnScop
                 Spacer(Modifier.width(14.dp))
                 Text(title, color = Dash.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), content = content)
+            // Turned sideways: a readable column in the middle, not lines across the whole phone.
+            Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+                Column(Modifier.widthIn(max = PAGE_MAX_WIDTH).fillMaxWidth(), content = content)
+            }
         }
     }
 }

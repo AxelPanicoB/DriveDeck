@@ -127,7 +127,11 @@
     <string name="ring_wifi_off">Wi-Fi apagado</string>
     <string name="tile_server">Servidor</string>
     <string name="tile_helper">Apps</string>
-    <string name="car_rail_hint">Tus favoritas: mantén presionada una app para ponerla en la barra o quitarla. Las resaltadas ya están.</string>
+    <string name="car_rail_hint">Tus favoritas: mantén presionada una app para ponerla en la barra o quitarla, o para verla vertical. Las resaltadas ya están.</string>
+    <string name="car_rail_add">Poner en la barra lateral</string>
+    <string name="car_rail_remove">Quitar de la barra lateral</string>
+    <string name="car_vertical_on">Ver vertical, como en el celular</string>
+    <string name="car_vertical_off">Ver a lo ancho de la pantalla</string>
     <string name="car_rail_full">La barra tiene lugar para %1$d apps. Mantén presionada una de las que ya están para hacer espacio.</string>
     <string name="home_helper_off_title">Enciende las apps del carro</string>
     <string name="home_helper_off_body">Se apagan cada vez que reinicias el celular. DriveDeck intenta encenderlas solo; si no puede, prende la Depuración inalámbrica, conéctate a un Wi‑Fi y toca el botón.</string>
@@ -307,7 +311,13 @@
     <string name="dd_help_safe_q">¿Es seguro dejar la depuración prendida?</string>
     <string name="dd_help_safe_a">Sí. Nadie puede entrar sin que lo permitas en tu celular. Si te aparece «¿Permitir depuración USB?» y no acabas de tocar Encender en DriveDeck (por ejemplo, al conectarte a una computadora o un cargador público), toca Cancelar.</string>
     <string name="whats_new_title">Novedades de DriveDeck %1$s</string>
-    <string name="whats_new">• Si el carro se conecta antes de que el ayudante esté listo, en cuanto arranca pasa solo a las apps; antes se quedaba en la pantalla normal.
+    <string name="whats_new">• Música: ya no se pausa ni se reanuda sola al conectar el celular ni al cerrar la pantalla dividida.
+• Pantalla dividida: el botón ▦ abre su menú para cambiar la app de la izquierda o de la derecha, y al abrir una app de la lista te pregunta en qué lado va. Los avisos salen centrados.
+• YouTube llena el ancho de su lado de la pantalla.
+• Si DriveDeck se actualiza con el celular conectado al carro, se vuelve a conectar solo; antes la pantalla se quedaba en negro.
+• Netflix, Disney+, Prime Video y Max protegen sus videos y en el carro se ven en negro: ahora un aviso lo explica.
+• La app del celular se acomoda con el celular acostado y en celulares plegables, y Regresar desde una opción del menú ☰ vuelve al menú.
+• Si el carro se conecta antes de que el ayudante esté listo, en cuanto arranca pasa solo a las apps; antes se quedaba en la pantalla normal.
 • Pantalla dividida: acercar y alejar el mapa con dos dedos ya funciona; antes el mapa se movía solo y perdía tu ubicación.
 • Pantalla de reposo: ya no sale con una ruta activa, en pantalla dividida ni sin GPS; se quita con cualquier toque, y en Ajustes eliges cuánto tiempo esperar (5, 10, 15 o 30 minutos).
 • Mi carro: los botones con nombres largos ya no se cortan con letra grande.
@@ -426,6 +436,12 @@
     <string name="car_split_change_right">Cambiar la app de la derecha</string>
     <string name="car_split_swap">Cambiar de lado</string>
     <string name="car_split_close">Quitar pantalla dividida</string>
+    <string name="car_split_home">Ir al inicio</string>
+    <string name="car_protected_title">%1$s protege sus videos</string>
+    <string name="car_protected_text">Los menús se ven, pero el video sale en negro en el carro. Así lo pide la app, no es una falla.</string>
+    <string name="car_split_where">¿Dónde pongo %1$s?</string>
+    <string name="car_split_put_left">En lugar de la app de la izquierda</string>
+    <string name="car_split_put_right">En lugar de la app de la derecha</string>
     <!-- Mi carro: recordatorio de servicio y consumo -->
     <string name="garage_title">Mi carro</string>
     <string name="garage_service">PRÓXIMO SERVICIO</string>

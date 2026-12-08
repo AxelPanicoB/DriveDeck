@@ -148,6 +148,8 @@ class CarHome(
     fun showApp(pkg: String? = null) {
         current = pkg
         setMode(app = true)
+        // Same size, another place (upright app after upright app): the touches must follow.
+        reportAreas()
     }
 
     /** The app on screen (main pane), null on the map home. */
@@ -231,16 +233,20 @@ class CarHome(
      * (main, or the second one once swapped), the bar, then the right one. [ratio] is the left one's share.
      */
     private fun layoutPanes() {
-        val room = width - railWidth - if (appMode) 0 else columnWidth
-        val bar = dp(DIVIDER)
         val on = splitOn && appMode
+        // An app the driver wants upright: phone-shaped in the middle, the music and weather column beside it.
+        val upright = appMode && !on && CarApps.isVertical(context, current)
+        columnView.visibility = if (!appMode || upright) View.VISIBLE else View.GONE
+        val room = width - railWidth - if (appMode && !upright) 0 else columnWidth
+        val bar = dp(DIVIDER)
         val leftW = if (on) ((room - bar) * ratio).roundToInt() else room
         val rightX = railWidth + leftW + bar
         val rightW = room - leftW - bar
         val mainLeft = !(on && swapped)
+        val uprightW = minOf(room, ((height - callTop) * UPRIGHT_RATIO).roundToInt())
         apps.layoutParams = (apps.layoutParams as FrameLayout.LayoutParams).apply {
-            leftMargin = if (mainLeft) railWidth else rightX
-            width = if (!on) room else if (mainLeft) leftW else rightW
+            leftMargin = if (upright) railWidth + (room - uprightW) / 2 else if (mainLeft) railWidth else rightX
+            width = if (upright) uprightW else if (!on) room else if (mainLeft) leftW else rightW
             topMargin = callTop
         }
         divider.visibility = if (on) View.VISIBLE else View.GONE
@@ -256,6 +262,8 @@ class CarHome(
         }
         // Lit while split: tapping it then opens the split menu.
         (splitButton.background as? GradientDrawable)?.setColor(if (on) SPLIT_ON else CARD)
+        // Split: the split menu (change either side's app, swap, close, home).
+        bottomButton.text = if (appMode && !on) "⌂" else "▦"
         follow(appsCorners, apps)
         follow(splitCorners, split)
         musicPicker?.let { p ->
@@ -300,9 +308,8 @@ class CarHome(
             splitPkg = null
             splitFromHome = false
         }
-        columnView.visibility = if (app) View.GONE else View.VISIBLE
         layoutPanes()
-        bottomButton.text = if (app) "⌂" else "▦"
+        bottomButton.text = if (app && !splitOn) "⌂" else "▦"
         dev.caraalink.service.CarNotices.listener = noticeListener
         dev.caraalink.service.CarNotices.removed = noticeRemoved
         dev.caraalink.service.CarNotices.wake(context)
@@ -651,11 +658,15 @@ class CarHome(
         placeCard(box, ms)
     }
 
-    /** Over the apps area, at its top and centred: the map stays in sight below it. Its touches are ours. */
+    /**
+     * Over the apps area, at its top and centred: the map stays in sight below it. Its touches are ours.
+     * Split: centred over both halves, not over whichever side the main app happens to be on.
+     */
     private fun placeCard(card: View, ms: Long) {
         val pane = apps.layoutParams as FrameLayout.LayoutParams
-        val w = minOf(dp(NOTICE_WIDTH), pane.width - dp(24))
-        val left = pane.leftMargin + (pane.width - w) / 2
+        val (areaLeft, areaWidth) = if (splitOn && appMode) railWidth to (width - railWidth) else pane.leftMargin to pane.width
+        val w = minOf(dp(NOTICE_WIDTH), areaWidth - dp(24))
+        val left = areaLeft + (areaWidth - w) / 2
         root.addView(card, FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = left; topMargin = callTop + dp(12) })
         nightShade.bringToFront()
         notice = card
@@ -726,15 +737,18 @@ class CarHome(
             setPadding(0, dp(14), 0, dp(14))
             setBackgroundColor(BG)
         }
+        // As big as the rail allows: "12:45" shrinks to fit, "9:05" stays large.
         rail.addView(TextClock(ui).apply {
             format12Hour = "h:mm"
             format24Hour = "HH:mm"
-            textSize = 22f
             setTextColor(TEXT)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-        })
-        speed = label("--", 13f, MUTED).apply { gravity = Gravity.CENTER }
+            maxLines = 1
+            setPadding(dp(4), 0, dp(4), 0)
+            setAutoSizeTextTypeUniformWithConfiguration(16, 30, 1, TypedValue.COMPLEX_UNIT_SP)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)))
+        speed = label("--", 15f, MUTED).apply { gravity = Gravity.CENTER }
         rail.addView(speed)
         shortcuts = LinearLayout(ui).apply {
             orientation = LinearLayout.VERTICAL
@@ -754,9 +768,12 @@ class CarHome(
         }
         rail.addView(splitButton, square(56).apply { bottomMargin = dp(10) })
         bottomButton = roundButton("▦", CARD, TEXT, 24f) {
-            if (appMode) {
+            if (appMode && !splitOn) {
                 logger.log("rail: home")
                 onHome()
+            } else if (appMode && splitOn) {
+                // Split: its menu (change the left or right app, swap, close, home), not the bare app list.
+                openSplitMenu()
             } else {
                 openDrawer()
             }
@@ -827,8 +844,8 @@ class CarHome(
             background = round(CARD, 22)
         }
         val left = LinearLayout(ui).apply { orientation = LinearLayout.VERTICAL }
-        weather = label("--°", 26f, TEXT, bold = true).apply { gravity = Gravity.START }
-        weatherText = oneLine(label("", 13f, MUTED).apply { gravity = Gravity.START })
+        weather = label("--°", 34f, TEXT, bold = true).apply { gravity = Gravity.START }
+        weatherText = oneLine(label("", 16f, MUTED).apply { gravity = Gravity.START })
         left.addView(weather)
         left.addView(weatherText)
         status.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -840,13 +857,13 @@ class CarHome(
         right.addView(TextClock(ui).apply {
             format12Hour = DATE_FORMAT
             format24Hour = DATE_FORMAT
-            textSize = 18f
+            textSize = 24f
             setTextColor(TEXT)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.END
             maxLines = 1
         })
-        battery = label("--", 14f, MUTED).apply { gravity = Gravity.END }
+        battery = label("--", 18f, MUTED).apply { gravity = Gravity.END }
         right.addView(battery)
         status.addView(right, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(10) })
         column.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.6f).apply { topMargin = dp(10) })
@@ -1086,16 +1103,10 @@ class CarHome(
         // Apps on the rail stand out; a long press puts an app on the rail or takes it off.
         fun mark() { background = round(if (app.packageName in CarApps.railPackages(context)) CARD else Color.TRANSPARENT, 18) }
         mark()
+        // A long press: its options (on the rail or off it, upright or across the screen).
         setOnLongClickListener {
-            if (CarApps.toggleRail(context, app.packageName, railSlots)) {
-                logger.log("rail edited: ${app.packageName}")
-                mark()
-                shownShortcuts = ""
-                refreshShortcuts()
-                hint?.text = ui.getString(R.string.car_rail_hint)
-            } else {
-                hint?.text = ui.getString(R.string.car_rail_full, minOf(railSlots, CarApps.RAIL_MAX))
-            }
+            closeDrawer()
+            main.post { appOptions(app) }
             true
         }
         addView(ImageView(ui).apply { setImageDrawable(app.icon) }, square(64))
@@ -1110,9 +1121,37 @@ class CarHome(
             closeDrawer()
             if (pane != null) {
                 pickFor(pane, app)
+            } else if (splitOn && appMode) {
+                main.post { chooseSide(app) }
             } else {
                 CarApps.noteOpened(context, app.packageName)
                 openMain(app)
+            }
+        }
+    }
+
+    /** What a long press on an app in the list offers: the rail, and upright or across the screen. */
+    private fun appOptions(app: CarApp) {
+        logger.log("app options: ${app.packageName}")
+        val onRail = app.packageName in CarApps.railPackages(context)
+        val upright = CarApps.isVertical(context, app.packageName)
+        splitCard(app.label) { option ->
+            option(null, "★", ui.getString(if (onRail) R.string.car_rail_remove else R.string.car_rail_add)) {
+                if (CarApps.toggleRail(context, app.packageName, railSlots)) {
+                    logger.log("rail edited: ${app.packageName}")
+                    shownShortcuts = ""
+                    refreshShortcuts()
+                } else {
+                    showCard(ui.getString(R.string.car_rail_full, minOf(railSlots, CarApps.RAIL_MAX)), "", R.drawable.ic_help)
+                }
+            }
+            option(null, if (upright) "▭" else "▯", ui.getString(if (upright) R.string.car_vertical_off else R.string.car_vertical_on)) {
+                val now = CarApps.toggleVertical(context, app.packageName)
+                logger.log("${app.packageName}: ${if (now) "upright" else "across the screen"}")
+                if (current == app.packageName) {
+                    layoutPanes()
+                    reportAreas()
+                }
             }
         }
     }
@@ -1155,8 +1194,13 @@ class CarHome(
         if (attempt >= MUSIC_RETRIES_MS.size) return logger.log("connected again: music didn't start")
         val how = runCatching { NowPlaying.play(context) }.getOrElse { it.javaClass.simpleName }
         logger.log("connected again: music was playing when the car left, play -> $how (try ${attempt + 1})")
-        main.postDelayed({ resumeMusic(attempt + 1) }, MUSIC_RETRIES_MS[attempt])
+        val next = Runnable { resumeTry = null; resumeMusic(attempt + 1) }
+        resumeTry = next
+        main.postDelayed(next, MUSIC_RETRIES_MS[attempt])
     }
+
+    /** The next Play try after connecting; dropped when the driver presses a music button. */
+    private var resumeTry: Runnable? = null
 
     /**
      * The phone works hard on the car (screens, maps, charging, often in the sun): say so on the car screen
@@ -1198,7 +1242,18 @@ class CarHome(
     /** Opens [app] in the main pane; a ride app (DiDi, Uber…) gets the music apps offered beside it. */
     private fun openMain(app: CarApp) {
         onOpenApp(app)
+        protectedNotice(app)
         if (CarApps.isRideApp(app)) main.postDelayed({ offerMusic() }, OFFER_MUSIC_DELAY_MS)
+    }
+
+    /**
+     * Netflix and the like protect their videos: Android shows them black on anything recorded, and the car
+     * screen is. Say so, so it isn't taken for a fault; nothing tries to get around it.
+     */
+    private fun protectedNotice(app: CarApp) {
+        if (app.packageName !in PROTECTED_VIDEO_APPS) return
+        logger.log("protected video app opened: ${app.packageName}")
+        showCard(ui.getString(R.string.car_protected_title, app.label), ui.getString(R.string.car_protected_text), R.drawable.ic_help, WARN_MS)
     }
 
     /** The music apps offered in the second pane, over its empty surface until one is picked. */
@@ -1295,15 +1350,40 @@ class CarHome(
         if (pane == Pane.SPLIT) {
             splitPkg = app.packageName
             onOpenSplit(app)
+            protectedNotice(app)
         } else {
             openMain(app)
         }
     }
 
-    /** The middle bar's (or the lit rail button's) menu: change either side's app, swap sides, or close. */
+    /** The middle bar's (or the lit rail button's) menu: change either side's app, swap sides, close, or home. */
     private fun openSplitMenu() {
         if (drawer != null || !splitOn) return
         logger.log("split screen menu")
+        val left = paneAt(left = true)
+        val right = paneAt(left = false)
+        splitCard(ui.getString(R.string.car_split_menu)) { option ->
+            option(paneApp(left), "◧", ui.getString(R.string.car_split_change_left)) { showPanePicker(left) }
+            option(paneApp(right), "◨", ui.getString(R.string.car_split_change_right)) { showPanePicker(right) }
+            option(null, "⇄", ui.getString(R.string.car_split_swap)) { swapPanes() }
+            option(null, "✕", ui.getString(R.string.car_split_close)) { closeSplit() }
+            option(null, "⌂", ui.getString(R.string.car_split_home)) { onHome() }
+        }
+    }
+
+    /** An app picked from the full list while split: it takes the place of the app on the side the driver says. */
+    private fun chooseSide(app: CarApp) {
+        logger.log("split screen: where does ${app.packageName} go")
+        val left = paneAt(left = true)
+        val right = paneAt(left = false)
+        splitCard(ui.getString(R.string.car_split_where, app.label)) { option ->
+            option(paneApp(left), "◧", ui.getString(R.string.car_split_put_left)) { pickFor(left, app) }
+            option(paneApp(right), "◨", ui.getString(R.string.car_split_put_right)) { pickFor(right, app) }
+        }
+    }
+
+    /** A card of options over the split screen; each option shows its app's icon, or [symbol] without one. */
+    private fun splitCard(title: String, fill: ((pkg: String?, symbol: String, text: String, onClick: () -> Unit) -> Unit) -> Unit) {
         val page = FrameLayout(ui).apply {
             setBackgroundColor(0xB3000000.toInt())
             isClickable = true
@@ -1316,11 +1396,11 @@ class CarHome(
             isClickable = true
         }
         val head = LinearLayout(ui).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(label(ui.getString(R.string.car_split_menu), 20f, TEXT, bold = true).apply { gravity = Gravity.START },
+        head.addView(oneLine(label(title, 20f, TEXT, bold = true).apply { gravity = Gravity.START }),
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         head.addView(roundButton("✕", CARD, TEXT, 20f) { closeDrawer() }, square(48))
         card.addView(head)
-        fun option(pkg: String?, symbol: String, text: String, onClick: () -> Unit) {
+        fill { pkg, symbol, text, onClick ->
             val row = LinearLayout(ui).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -1335,12 +1415,6 @@ class CarHome(
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(14) })
             card.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)).apply { topMargin = dp(10) })
         }
-        val left = paneAt(left = true)
-        val right = paneAt(left = false)
-        option(paneApp(left), "◧", ui.getString(R.string.car_split_change_left)) { showPanePicker(left) }
-        option(paneApp(right), "◨", ui.getString(R.string.car_split_change_right)) { showPanePicker(right) }
-        option(null, "⇄", ui.getString(R.string.car_split_swap)) { swapPanes() }
-        option(null, "✕", ui.getString(R.string.car_split_close)) { closeSplit() }
         page.addView(card, FrameLayout.LayoutParams(minOf(dp(MENU_WIDTH), width - railWidth - dp(32)), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply {
             leftMargin = railWidth / 2
         })
@@ -1502,7 +1576,17 @@ class CarHome(
             background = if (wide) round(TEXT, 27) else GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x33FFFFFF) }
             isClickable = true
             setOnClickListener {
-                val how = runCatching { NowPlaying.press(context, button) }.getOrElse { "failed: $it" }
+                // The driver has the music now: stop playing it again on our own after connecting.
+                if (resumeTry != null) logger.log("connected again: driver pressed $button, no more auto play")
+                resumeTry?.let { main.removeCallbacks(it) }
+                resumeTry = null
+                // Play/pause does what the button shows, not a toggle: right after connecting the player flips
+                // between paused and buffering, and a toggle then paused what the driver wanted playing.
+                val how = runCatching {
+                    if (button != NowPlaying.Button.PLAY_PAUSE) NowPlaying.press(context, button)
+                    else if (text == "▶") NowPlaying.play(context).also { text = "❚❚" }
+                    else NowPlaying.pause(context).also { text = "▶" }
+                }.getOrElse { "failed: $it" }
                 logger.log("media $button -> $how")
                 main.postDelayed({ refresh() }, 500)
             }
@@ -1577,6 +1661,12 @@ class CarHome(
         /** How much of the screen's height the car's call bar takes (from photos of the Emgrand's). */
         const val CALL_BAR_PERCENT = 20
         const val NOTICE_WIDTH = 560
+        /** An upright app's width for its height: a phone's shape, a bit wider to use the car's room. */
+        private const val UPRIGHT_RATIO = 0.62f
+        /** Their videos are protected (black on the car); [protectedNotice] says so. */
+        private val PROTECTED_VIDEO_APPS = setOf(
+            "com.netflix.mediaclient", "com.disney.disneyplus", "com.amazon.avod.thirdpartyclient", "com.hbo.hbonow", "com.wbd.stream",
+        )
         val CARD = Color.parseColor("#F21B2230")
         val TEXT = Color.parseColor("#F1F5F9")
         val MUTED = Color.parseColor("#A9B4C2")

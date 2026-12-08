@@ -1,5 +1,6 @@
 package dev.caraalink.ui
 
+import androidx.compose.foundation.verticalScroll
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -102,7 +103,8 @@ fun menuNeedsAttention(context: Context): Boolean = visibleSections(context).any
 fun CarMenu(onPick: (GarageSection) -> Unit, onCars: () -> Unit) {
     val context = LocalContext.current
     ModalDrawerSheet(drawerContainerColor = Dash.Background, drawerContentColor = Dash.Text) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 16.dp)) {
+        // Scrolls: with the phone sideways the sections don't all fit.
+        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 12.dp, vertical = 16.dp)) {
             Text(stringResource(R.string.menu_title), color = Dash.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp, bottom = 8.dp))
             // Which car all of this is about, and the way to the others.
             val paint = CarProfile.get(context)?.paint

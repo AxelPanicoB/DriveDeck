@@ -73,6 +73,8 @@ class MainActivity : ComponentActivity() {
                 var fromCars by rememberSaveable { mutableStateOf(false) }
                 var nearbyFrom by rememberSaveable { mutableStateOf(Screen.HOME) }
                 var garageSection by rememberSaveable { mutableStateOf<dev.caraalink.ui.GarageSection?>(null) }
+                // Opened from the ☰ menu: Back goes to the menu again, not just the home screen.
+                var backToMenu by rememberSaveable { mutableStateOf(false) }
                 val back = {
                     screen = when {
                         screen == Screen.NEARBY -> nearbyFrom
@@ -84,7 +86,7 @@ class MainActivity : ComponentActivity() {
                 val openNearby = { from: Screen -> nearbyFrom = from; screen = Screen.NEARBY }
                 if (openGarage) {
                     openGarage = false
-                    if (screen == Screen.HOME || screen == Screen.SETTINGS) { fromSettings = false; garageSection = null; screen = Screen.GARAGE }
+                    if (screen == Screen.HOME || screen == Screen.SETTINGS) { fromSettings = false; backToMenu = false; garageSection = null; screen = Screen.GARAGE }
                 }
                 BackHandler(enabled = screen != Screen.HOME && screen != Screen.SETUP && screen != Screen.CAR) { back() }
                 when (screen) {
@@ -95,8 +97,10 @@ class MainActivity : ComponentActivity() {
                         showSupportBanner = supportBanner,
                         onOpenSupport = { supportPopup = true },
                         onOpenHelp = { screen = Screen.HELP },
-                        onOpenGarage = { garageSection = it; screen = Screen.GARAGE },
-                        onOpenCars = { screen = Screen.CARS },
+                        onOpenGarage = { garageSection = it; backToMenu = true; screen = Screen.GARAGE },
+                        onOpenCars = { backToMenu = true; screen = Screen.CARS },
+                        menuOpen = backToMenu,
+                        onMenuShown = { backToMenu = false },
                     )
                     Screen.SETTINGS -> SettingsScreen(
                         onBack = back,

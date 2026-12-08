@@ -245,6 +245,13 @@ object NowPlaying {
         return "session ${c.packageName}"
     }
 
+    /** Pauses the music app (never plays it). Returns which session got it, for the log. */
+    fun pause(context: Context): String {
+        val c = controller(context) ?: return key(context, KeyEvent.KEYCODE_MEDIA_PAUSE)
+        c.transportControls.pause()
+        return "session ${c.packageName}"
+    }
+
     /**
      * Presses a media button. With notification access it talks to the
      * player's own session (what Spotify actually obeys); without it, a

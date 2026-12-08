@@ -1,5 +1,9 @@
 package dev.caraalink.ui
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.displayCutoutPadding
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
@@ -129,7 +133,7 @@ private fun stopLink(context: Context) {
 }
 
 @Composable
-fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupportBanner: Boolean, onOpenSupport: () -> Unit, onOpenHelp: () -> Unit = {}, onOpenGarage: (GarageSection) -> Unit = {}, onOpenCars: () -> Unit = {}) {
+fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupportBanner: Boolean, onOpenSupport: () -> Unit, onOpenHelp: () -> Unit = {}, onOpenGarage: (GarageSection) -> Unit = {}, onOpenCars: () -> Unit = {}, menuOpen: Boolean = false, onMenuShown: () -> Unit = {}) {
     val context = LocalContext.current
     val serverRunning = rememberServerRunning()
     val connection = rememberConnection()
@@ -147,7 +151,10 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
         helperError = if (result.isSuccess) null else dev.caraalink.shell.HelperStarter.friendly(context, result.exceptionOrNull())
     }
 
-    val drawer = androidx.compose.material3.rememberDrawerState(androidx.compose.material3.DrawerValue.Closed)
+    val drawer = androidx.compose.material3.rememberDrawerState(
+        if (menuOpen) androidx.compose.material3.DrawerValue.Open else androidx.compose.material3.DrawerValue.Closed,
+    )
+    LaunchedEffect(Unit) { if (menuOpen) onMenuShown() }
     val menuScope = rememberCoroutineScope()
     // Read again whenever the menu closes or the screen comes back: the dot follows what the driver did.
     val menuAlert = remember(drawer.currentValue, connection.phase) { menuNeedsAttention(context) }
@@ -166,7 +173,8 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
                     else -> Dash.GlowBlue
                 },
             )
-            .systemBarsPadding(),
+            .systemBarsPadding()
+            .displayCutoutPadding(),
     ) {
         DashTopBar(onOpenSettings, onOpenMenu = { menuScope.launch { drawer.open() } }, menuAlert = menuAlert)
         if (showSupportBanner) SupportBanner(onOpenSupport, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
@@ -175,108 +183,144 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
         // and it still scrolls when it does not fit.
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         val minHeight = maxHeight
+        // Phone sideways (or a folding phone open): the car on the left, the rest on the right, nothing pushed off.
+        val wide = maxWidth > maxHeight && maxWidth >= 560.dp
+        val screenWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+        val pictureWidth = if (wide) minOf(maxWidth / 2 - 24.dp, maxHeight * 2f) else screenWidth
+        val hero: @Composable () -> Unit = {
+                val car = painterResource(R.drawable.ic_car)
+                val warning = rememberVectorPainter(Icons.Rounded.Warning)
+                // The driver's own car, when they told us which: shown while all is calm (ready or connected).
+                val myCar = remember { dev.caraalink.settings.CarProfile.get(context) }
+                val appsOff = state == HomeState.NEEDS_TAP && carApps
+                val calm = state == HomeState.READY || state == HomeState.CONNECTED || appsOff
+                if (myCar != null && calm) {
+                    val status = when {
+                        appsOff -> R.string.ring_apps_off
+                        state == HomeState.READY -> R.string.ring_ready
+                        else -> R.string.ring_connected
+                    }
+                    MyCarHero(myCar, stringResource(status), pictureWidth, if (appsOff) Dash.Amber else if (state == HomeState.CONNECTED) Dash.Blue else Dash.Muted)
+                } else when (state) {
+                    HomeState.READY -> StatusRing(RingMode.IDLE, car, stringResource(R.string.ring_ready))
+                    HomeState.SEARCHING -> StatusRing(RingMode.SPIN, car, stringResource(R.string.ring_searching))
+                    HomeState.CONNECTING -> StatusRing(RingMode.SPIN, car, stringResource(R.string.ring_connecting))
+                    HomeState.CONNECTED -> StatusRing(RingMode.FULL, car, stringResource(R.string.ring_connected))
+                    // Car apps off is a normal step, not an error: the calm car ring, no yellow hand.
+                    HomeState.NEEDS_TAP -> if (carApps) {
+                        StatusRing(RingMode.IDLE, car, stringResource(R.string.ring_apps_off))
+                    } else {
+                        StatusRing(RingMode.ALERT, painterResource(R.drawable.ic_touch_app), stringResource(R.string.ring_needs_tap))
+                    }
+                    HomeState.NOT_FOUND -> StatusRing(RingMode.ALERT, warning, stringResource(R.string.ring_not_found))
+                    HomeState.WIFI_OFF -> StatusRing(RingMode.ALERT, warning, stringResource(R.string.ring_wifi_off))
+                }
+        }
+        val details: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
+                Spacer(Modifier.height(22.dp))
+                val title = when (state) {
+                    HomeState.READY -> stringResource(R.string.home_ready_title)
+                    HomeState.NEEDS_TAP -> stringResource(if (carApps) R.string.home_helper_off_title else R.string.home_needs_tap_title)
+                    HomeState.CONNECTED -> carName
+                    HomeState.SEARCHING, HomeState.CONNECTING -> searchName ?: stringResource(R.string.nearby_your_car)
+                    HomeState.NOT_FOUND -> if (connection.wireless == WirelessPhase.FAILED) {
+                        stringResource(R.string.home_failed_title, searchName ?: "")
+                    } else {
+                        stringResource(R.string.home_not_found_title)
+                    }
+                    HomeState.WIFI_OFF -> stringResource(R.string.home_wifi_off_title)
+                }
+                val body = when (state) {
+                    HomeState.READY -> R.string.home_ready_body
+                    HomeState.NEEDS_TAP -> if (carApps) R.string.home_helper_off_body else R.string.home_needs_tap_body
+                    HomeState.CONNECTED -> if (carApps) R.string.dd_home_connected_body else R.string.home_connected_body
+                    HomeState.SEARCHING -> R.string.home_searching_body
+                    HomeState.CONNECTING -> if (carApps) R.string.dd_home_connecting_body else R.string.home_connecting_body
+                    HomeState.NOT_FOUND -> R.string.home_not_found_body
+                    HomeState.WIFI_OFF -> R.string.home_wifi_off_body
+                }
+                Text(title, style = MaterialTheme.typography.headlineMedium, color = Dash.Text, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(6.dp))
+                val bodyText = when {
+                    state != HomeState.NEEDS_TAP || !carApps -> stringResource(body)
+                    starting -> stringResource(R.string.helper_auto_starting)
+                    else -> helperError ?: stringResource(body)
+                }
+                Text(bodyText, style = MaterialTheme.typography.bodyLarge, color = Dash.Muted, textAlign = TextAlign.Center)
+                if (state == HomeState.NEEDS_TAP && !carApps) {
+                    Spacer(Modifier.height(20.dp))
+                    MenuHint(stringResource(R.string.menu_start_server))
+                }
+                if (state == HomeState.NOT_FOUND) {
+                    connection.suggestion?.let { found -> Spacer(Modifier.height(18.dp)); SuggestionTile(found.name) { startWireless(context, found.address, found.name) } }
+                }
+                // The next step and the lights sit right under the text, like the chosen design: no empty gap in the middle.
+                Spacer(Modifier.height(22.dp))
+                HomeActions(state, connection, onOpenNearby)
+                Spacer(Modifier.height(14.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally)) {
+                    Telltale(painterResource(R.drawable.ic_server), stringResource(if (carApps) R.string.tile_helper else R.string.tile_server), if (serverRunning) Lamp.ON else Lamp.ALERT)
+                    val cable = carConnected && connection.link == CarLink.CABLE
+                    Telltale(
+                        painterResource(if (cable) R.drawable.ic_usb else R.drawable.ic_wifi),
+                        stringResource(
+                            when {
+                                !carConnected -> R.string.tile_link
+                                cable -> R.string.link_cable_short
+                                else -> R.string.link_wireless_short
+                            },
+                        ),
+                        when {
+                            carConnected -> Lamp.ON
+                            state == HomeState.WIFI_OFF -> Lamp.ALERT
+                            else -> Lamp.OFF
+                        },
+                    )
+                    Telltale(painterResource(R.drawable.ic_car), stringResource(R.string.tile_car), if (carConnected) Lamp.ON else Lamp.OFF)
+                }
+                if (!carConnected) ParkedTile(connection)
+        }
+        if (wide) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) { hero() }
+                Spacer(Modifier.width(24.dp))
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Spacer(Modifier.height(8.dp))
+                    details()
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+        } else {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = minHeight).padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             Spacer(Modifier.height(12.dp))
-            val car = painterResource(R.drawable.ic_car)
-            val warning = rememberVectorPainter(Icons.Rounded.Warning)
-            // The driver's own car, when they told us which: shown while all is calm (ready or connected).
-            val myCar = remember { dev.caraalink.settings.CarProfile.get(context) }
-            val appsOff = state == HomeState.NEEDS_TAP && carApps
-            val calm = state == HomeState.READY || state == HomeState.CONNECTED || appsOff
-            if (myCar != null && calm) {
-                val status = when {
-                    appsOff -> R.string.ring_apps_off
-                    state == HomeState.READY -> R.string.ring_ready
-                    else -> R.string.ring_connected
-                }
-                MyCarHero(myCar, stringResource(status), if (appsOff) Dash.Amber else if (state == HomeState.CONNECTED) Dash.Blue else Dash.Muted)
-            } else when (state) {
-                HomeState.READY -> StatusRing(RingMode.IDLE, car, stringResource(R.string.ring_ready))
-                HomeState.SEARCHING -> StatusRing(RingMode.SPIN, car, stringResource(R.string.ring_searching))
-                HomeState.CONNECTING -> StatusRing(RingMode.SPIN, car, stringResource(R.string.ring_connecting))
-                HomeState.CONNECTED -> StatusRing(RingMode.FULL, car, stringResource(R.string.ring_connected))
-                // Car apps off is a normal step, not an error: the calm car ring, no yellow hand.
-                HomeState.NEEDS_TAP -> if (carApps) {
-                    StatusRing(RingMode.IDLE, car, stringResource(R.string.ring_apps_off))
-                } else {
-                    StatusRing(RingMode.ALERT, painterResource(R.drawable.ic_touch_app), stringResource(R.string.ring_needs_tap))
-                }
-                HomeState.NOT_FOUND -> StatusRing(RingMode.ALERT, warning, stringResource(R.string.ring_not_found))
-                HomeState.WIFI_OFF -> StatusRing(RingMode.ALERT, warning, stringResource(R.string.ring_wifi_off))
-            }
-            Spacer(Modifier.height(22.dp))
-            val title = when (state) {
-                HomeState.READY -> stringResource(R.string.home_ready_title)
-                HomeState.NEEDS_TAP -> stringResource(if (carApps) R.string.home_helper_off_title else R.string.home_needs_tap_title)
-                HomeState.CONNECTED -> carName
-                HomeState.SEARCHING, HomeState.CONNECTING -> searchName ?: stringResource(R.string.nearby_your_car)
-                HomeState.NOT_FOUND -> if (connection.wireless == WirelessPhase.FAILED) {
-                    stringResource(R.string.home_failed_title, searchName ?: "")
-                } else {
-                    stringResource(R.string.home_not_found_title)
-                }
-                HomeState.WIFI_OFF -> stringResource(R.string.home_wifi_off_title)
-            }
-            val body = when (state) {
-                HomeState.READY -> R.string.home_ready_body
-                HomeState.NEEDS_TAP -> if (carApps) R.string.home_helper_off_body else R.string.home_needs_tap_body
-                HomeState.CONNECTED -> if (carApps) R.string.dd_home_connected_body else R.string.home_connected_body
-                HomeState.SEARCHING -> R.string.home_searching_body
-                HomeState.CONNECTING -> if (carApps) R.string.dd_home_connecting_body else R.string.home_connecting_body
-                HomeState.NOT_FOUND -> R.string.home_not_found_body
-                HomeState.WIFI_OFF -> R.string.home_wifi_off_body
-            }
-            Text(title, style = MaterialTheme.typography.headlineMedium, color = Dash.Text, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(6.dp))
-            val bodyText = when {
-                state != HomeState.NEEDS_TAP || !carApps -> stringResource(body)
-                starting -> stringResource(R.string.helper_auto_starting)
-                else -> helperError ?: stringResource(body)
-            }
-            Text(bodyText, style = MaterialTheme.typography.bodyLarge, color = Dash.Muted, textAlign = TextAlign.Center)
-            if (state == HomeState.NEEDS_TAP && !carApps) {
-                Spacer(Modifier.height(20.dp))
-                MenuHint(stringResource(R.string.menu_start_server))
-            }
-            if (state == HomeState.NOT_FOUND) {
-                connection.suggestion?.let { found -> Spacer(Modifier.height(18.dp)); SuggestionTile(found.name) { startWireless(context, found.address, found.name) } }
-            }
-            // The next step and the lights sit right under the text, like the chosen design: no empty gap in the middle.
-            Spacer(Modifier.height(22.dp))
-            HomeActions(state, connection, onOpenNearby)
-            Spacer(Modifier.height(14.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally)) {
-                Telltale(painterResource(R.drawable.ic_server), stringResource(if (carApps) R.string.tile_helper else R.string.tile_server), if (serverRunning) Lamp.ON else Lamp.ALERT)
-                val cable = carConnected && connection.link == CarLink.CABLE
-                Telltale(
-                    painterResource(if (cable) R.drawable.ic_usb else R.drawable.ic_wifi),
-                    stringResource(
-                        when {
-                            !carConnected -> R.string.tile_link
-                            cable -> R.string.link_cable_short
-                            else -> R.string.link_wireless_short
-                        },
-                    ),
-                    when {
-                        carConnected -> Lamp.ON
-                        state == HomeState.WIFI_OFF -> Lamp.ALERT
-                        else -> Lamp.OFF
-                    },
-                )
-                Telltale(painterResource(R.drawable.ic_car), stringResource(R.string.tile_car), if (carConnected) Lamp.ON else Lamp.OFF)
-            }
-            if (!carConnected) ParkedTile(connection)
+            hero()
+            details()
             Spacer(Modifier.height(16.dp))
         }
         }
+        }
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                DashLink(stringResource(R.string.dd_home_help), onOpenHelp)
-                SendLogsLink()
+            val config = androidx.compose.ui.platform.LocalConfiguration.current
+            if (config.screenWidthDp > config.screenHeightDp && config.screenWidthDp >= 560) {
+                // Sideways: each link centred under its half (help under the car, logs under the status).
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { DashLink(stringResource(R.string.dd_home_help), onOpenHelp) }
+                    Spacer(Modifier.width(24.dp))
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { SendLogsLink() }
+                }
+            } else {
+                Row(Modifier.widthIn(max = PAGE_MAX_WIDTH).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    DashLink(stringResource(R.string.dd_home_help), onOpenHelp)
+                    SendLogsLink()
+                }
             }
         }
     }
@@ -395,11 +439,10 @@ fun SendLogsLink() {
 
 /** The home screen's picture of the driver's car, its name, and the status word under it. */
 @Composable
-private fun MyCarHero(car: dev.caraalink.settings.CarProfile, status: String, statusColor: androidx.compose.ui.graphics.Color) {
+private fun MyCarHero(car: dev.caraalink.settings.CarProfile, status: String, pictureWidth: androidx.compose.ui.unit.Dp, statusColor: androidx.compose.ui.graphics.Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         // Edge to edge, no card: the car is the star of the screen.
-        val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
-        CarPicture(car.paint, Modifier.requiredWidth(screen), framed = false)
+        CarPicture(car.paint, Modifier.requiredWidth(pictureWidth), framed = false)
         Spacer(Modifier.height(10.dp))
         Text(
             listOfNotNull(car.title, status.uppercase()).joinToString("  ·  "),

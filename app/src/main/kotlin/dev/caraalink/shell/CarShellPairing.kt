@@ -128,19 +128,36 @@ class CarShellPairReceiver : BroadcastReceiver() {
     }
 }
 
-/** After an update the helper still runs the old version; restart it now, so the car doesn't wait for it. */
+/**
+ * After an update the helper still runs the old version; restart it now, so the car doesn't wait for it.
+ * Updated while plugged into the car: the update ended the car session but the car still holds the
+ * connection, so it stayed black until unplugged. Start the session again on the cable that's still there.
+ */
 class CarShellUpdateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext
-        if (!dev.caraalink.settings.AppSettings.carApps(app)) return
         val pending = goAsync()
         Thread {
             try {
-                CarShell.isRunning(app)
+                if (dev.caraalink.settings.AppSettings.carApps(app)) CarShell.isRunning(app)
+                reconnectCar(app)
             } finally {
                 pending.finish()
             }
         }.start()
+    }
+
+    private fun reconnectCar(app: Context) {
+        val usb = app.getSystemService(android.hardware.usb.UsbManager::class.java) ?: return
+        val accessory = runCatching { usb.accessoryList?.firstOrNull() }.getOrNull() ?: return
+        val log = dev.caraalink.diagnostics.DiagnosticLogger(app, "phone")
+        if (!usb.hasPermission(accessory)) return log.log("updated while plugged into the car: no USB permission, unplug and plug in")
+        log.log("updated while plugged into the car: connecting again")
+        runCatching {
+            app.startForegroundService(Intent(app, dev.caraalink.service.UsbLinkForegroundService::class.java)
+                .setAction(dev.caraalink.service.UsbLinkForegroundService.ACTION_START_SESSION)
+                .putExtra(android.hardware.usb.UsbManager.EXTRA_ACCESSORY, accessory))
+        }.onFailure { log.log("updated while plugged into the car: couldn't connect again (${it.javaClass.simpleName})") }
     }
 }
 

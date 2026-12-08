@@ -132,7 +132,11 @@
     <string name="ring_wifi_off">Wi-Fi off</string>
     <string name="tile_server">Server</string>
     <string name="tile_helper">Apps</string>
-    <string name="car_rail_hint">Your favorites: long-press an app to add it to the bar or take it off. Highlighted ones are on it.</string>
+    <string name="car_rail_hint">Your favorites: long-press an app to add it to the bar or take it off, or to see it upright. Highlighted ones are on it.</string>
+    <string name="car_rail_add">Add to the side bar</string>
+    <string name="car_rail_remove">Take off the side bar</string>
+    <string name="car_vertical_on">Upright, as on the phone</string>
+    <string name="car_vertical_off">Across the whole screen</string>
     <string name="car_rail_full">The bar holds %1$d apps. Long-press one already on it to make room.</string>
     <string name="home_helper_off_title">Turn on car apps</string>
     <string name="home_helper_off_body">They stop every time the phone restarts. DriveDeck tries to start them by itself; if it can\'t, turn on Wireless debugging, join a Wi‑Fi and tap the button.</string>
@@ -327,7 +331,13 @@
     <string name="dd_help_safe_q">Is it safe to keep debugging on?</string>
     <string name="dd_help_safe_a">Yes. Nobody gets in unless you allow it on your phone. If \"Allow USB debugging?\" shows up and you did not just tap Start in DriveDeck (say, plugged into a computer or a public charger), tap Cancel.</string>
     <string name="whats_new_title">New in DriveDeck %1$s</string>
-    <string name="whats_new">• If the car connects before the helper is ready, it switches to the apps as soon as the helper starts; it used to stay on the normal screen.
+    <string name="whats_new">• Music: no longer pauses and starts again by itself when you plug in or close the split screen.
+• Split screen: the ▦ button opens its menu to change the left or right app, and an app opened from the list asks which side it goes on. Notices show centered.
+• YouTube fills the width of its side of the screen.
+• If DriveDeck updates while the phone is plugged into the car, it connects again by itself; the screen used to stay black.
+• Netflix, Disney+, Prime Video and Max protect their videos, which show black on the car: a notice now says so.
+• The phone app fits a sideways phone and foldables, and Back from a ☰ menu option returns to the menu.
+• If the car connects before the helper is ready, it switches to the apps as soon as the helper starts; it used to stay on the normal screen.
 • Split screen: pinching the map with two fingers works now; the map used to drift off and lose your position.
 • Screen saver: no longer shows during a route, in split screen or without GPS; any touch closes it, and Settings lets you pick how long to wait (5, 10, 15 or 30 minutes).
 • My car: buttons with long names no longer get cut off with large text.
@@ -446,6 +456,12 @@
     <string name="car_split_change_right">Change the right app</string>
     <string name="car_split_swap">Swap sides</string>
     <string name="car_split_close">Close split screen</string>
+    <string name="car_split_home">Go home</string>
+    <string name="car_protected_title">%1$s protects its videos</string>
+    <string name="car_protected_text">Its menus show, but the video is black on the car. The app asks for that, it is not a fault.</string>
+    <string name="car_split_where">Where does %1$s go?</string>
+    <string name="car_split_put_left">Instead of the left app</string>
+    <string name="car_split_put_right">Instead of the right app</string>
     <!-- Mi carro: service reminder and fuel use -->
     <string name="garage_title">My car</string>
     <string name="garage_service">NEXT SERVICE</string>

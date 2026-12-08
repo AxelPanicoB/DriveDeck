@@ -31,15 +31,33 @@ class CarHostActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(View(this).apply { setBackgroundColor(Color.BLACK) })
         current = this
-        val ready = onReady
-        onReady = null
-        ready?.invoke()
+        fireReady()
+    }
+
+    /**
+     * Opened again while already up. After an update with the cable still in, Android brought back the old
+     * car task on the new car display before we asked for it: no onCreate then, so the car screen stayed
+     * black. Count this instance as the host and show the car screens here.
+     */
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        if (displayId() == Display.DEFAULT_DISPLAY) return
+        current = this
+        fireReady()
     }
 
     override fun onResume() {
         super.onResume()
         // The car display went away and Android moved us to the phone.
-        if (displayId() == Display.DEFAULT_DISPLAY) finish()
+        if (displayId() == Display.DEFAULT_DISPLAY) return finish()
+        current = this
+        fireReady()
+    }
+
+    private fun fireReady() {
+        val ready = onReady
+        onReady = null
+        ready?.invoke()
     }
 
     private var shown: Dialog? = null

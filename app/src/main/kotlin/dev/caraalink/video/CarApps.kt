@@ -164,6 +164,29 @@ object CarApps {
         return true
     }
 
+    /**
+     * Apps the driver wants upright, as on the phone (a calculator, a shop, a puzzle): on the car they get a
+     * phone-shaped area in the middle instead of being stretched across the wide screen.
+     */
+    fun isVertical(context: Context, pkg: String?): Boolean = pkg != null && pkg in verticalPackages(context)
+
+    /** Upright or across the screen again; returns whether [pkg] is upright now. */
+    fun toggleVertical(context: Context, pkg: String): Boolean {
+        val set = verticalPackages(context).toMutableSet()
+        val now = if (pkg in set) { set.remove(pkg); false } else { set.add(pkg); true }
+        prefs(context).edit().putString("vertical", set.joinToString(",")).apply()
+        return now
+    }
+
+    private fun verticalPackages(context: Context): Set<String> =
+        prefs(context).getString("vertical", null)?.split(',')?.filter { it.isNotBlank() }?.toSet() ?: VERTICAL_DEFAULT
+
+    /** Calculators, and cameras: stretched across the car screen their buttons end up all over it. */
+    private val VERTICAL_DEFAULT = setOf(
+        "com.miui.calculator", "com.google.android.calculator", "com.sec.android.app.popupcalculator",
+        "com.android.camera", "com.google.android.GoogleCamera", "com.sec.android.app.camera",
+    )
+
     fun load(context: Context): List<CarApp> {
         val pm = context.packageManager
         return CANDIDATES.mapNotNull { pkg ->
