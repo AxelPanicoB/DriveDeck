@@ -279,7 +279,7 @@ private fun FillForm(lastKm: Int?, fills: List<FuelFill>, onSave: (FuelFill) -> 
         Column(Modifier.weight(1f)) { NumberField(stringResource(R.string.garage_paid), paid, decimal = true) { paid = it } }
     }
     Text(stringResource(R.string.fuel_grade), color = Dash.Text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         dev.caraalink.settings.FuelGrade.entries.forEach { g -> Chip(gradeName(g), grade == g, Modifier.weight(1f)) { grade = if (grade == g) null else g } }
     }
     OutlinedTextField(
@@ -363,7 +363,7 @@ private fun ServiceForm(plan: ServicePlan?, lastKm: Int?, onSave: (ServicePlan?,
     // What was done: several at once (the scheduled service plus brakes, say).
     Text(stringResource(R.string.service_jobs), color = Dash.Text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
     ServiceJob.entries.chunked(2).forEach { pair ->
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             pair.forEach { j -> Chip(jobName(j), j in jobs, Modifier.weight(1f)) { jobs = if (j in jobs) jobs - j else jobs + j } }
             if (pair.size == 1) Spacer(Modifier.weight(1f))
         }

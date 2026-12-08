@@ -345,6 +345,8 @@ class CarHome(
     /** Last touch on the car screen, anywhere (the map and the apps included). */
     private var touchedAt = SystemClock.elapsedRealtime()
     private var speedKmh = 0f
+    /** Last time a fix said the car was moving. */
+    private var movingAt = SystemClock.elapsedRealtime()
     private var saver: View? = null
     private var saverClock: TextView? = null
     private var saverDate: TextView? = null
@@ -352,19 +354,41 @@ class CarHome(
     private var saverMovedAt = 0L
 
     /** Every touch from the car, wherever it goes. */
-    fun touched() = main.post { touchedAt = SystemClock.elapsedRealtime() }
+    fun touched() = main.post {
+        touchedAt = SystemClock.elapsedRealtime()
+        // Any touch wakes the screen: waiting for a clean tap on the clock missed touches that slid a little
+        // or went to the map underneath, and drivers had to tap again and again.
+        if (saver != null) {
+            logger.log("screen saver off (touch)")
+            dropSaver()
+        }
+    }
 
     /**
      * Parked, on the map home, nothing open over it and the screen untouched a while: a dark clock instead. The
      * car's own sleep still decides when its screen goes off; this only keeps a bright map from glaring until then.
      */
     private fun saverTick() {
-        if (saver != null) return updateSaver()
-        if (!AppSettings.screenSaver(context) || appMode || drawer != null || notice != null || musicPicker != null) return
+        if (saver != null) {
+            // A route started, an app opened, or the car moves again: the map is back.
+            val moving = SystemClock.elapsedRealtime() - movingAt < SAVER_FIX_MS
+            if (dev.caraalink.service.NavNotice.current != null || appMode || splitOn || moving) {
+                logger.log("screen saver off (${if (moving) "moving" else "route or app on screen"})")
+                dropSaver()
+            } else {
+                updateSaver()
+            }
+            return
+        }
+        if (!AppSettings.screenSaver(context) || appMode || splitOn || drawer != null || notice != null || musicPicker != null) return
+        // A route on (Maps or Waze navigating): the map is the point, touched or not.
+        if (dev.caraalink.service.NavNotice.current != null) return
         val now = SystemClock.elapsedRealtime()
-        if (now - touchedAt < SAVER_IDLE_MS) return
-        // Moving with a recent fix: the map matters.
-        if (now - lastFix < SAVER_FIX_MS && speedKmh > SAVER_MAX_KMH) return
+        val idle = AppSettings.screenSaverMinutes(context) * 60_000L
+        if (now - touchedAt < idle) return
+        // Only parked for sure: a fresh location fix, and slow the whole time. Without a fix (no GPS yet, a tunnel)
+        // the car may well be moving, and it came on while driving.
+        if (now - lastFix > SAVER_FIX_MS || now - movingAt < idle) return
         logger.log("screen saver on (untouched ${(now - touchedAt) / 60_000} min)")
         val clock = label("", 120f, TEXT, bold = true)
         val date = label("", 24f, MUTED)
@@ -1099,6 +1123,7 @@ class CarHome(
         lastFix = SystemClock.elapsedRealtime()
         dev.caraalink.service.ParkedCar.fix = fix
         speedKmh = if (fix.hasSpeed()) fix.speed * 3.6f else 0f
+        if (speedKmh > SAVER_MAX_KMH) movingAt = lastFix
         speed.text = if (fix.hasSpeed()) "${(fix.speed * 3.6f).roundToInt()} km/h" else "-- km/h"
     }
 
@@ -1371,6 +1396,18 @@ class CarHome(
         layoutPanes()
     }
 
+    /** The music app and whether it plays, as last written to the log. */
+    private var musicNoted: String? = null
+
+    /** Writes down when the music starts or stops (which app, never the song), to match against what was tapped. */
+    private fun noteMusic() {
+        val t = runCatching { NowPlaying.current(context) }.getOrNull()
+        val state = t?.let { "${it.packageName} ${if (it.playing) "playing" else "paused"}" }
+        if (state == musicNoted) return
+        if (state != null || musicNoted != null) logger.log("music: ${state ?: "none"}")
+        musicNoted = state
+    }
+
     private fun refresh() {
         if (!running) return
         refreshShortcuts()
@@ -1378,6 +1415,7 @@ class CarHome(
         refreshCall()
         checkPhone()
         if (SystemClock.elapsedRealtime() - lastFix > STALE_MS) speed.text = "-- km/h"
+        noteMusic()
         if (appMode) return
         val track = runCatching { NowPlaying.shown(context) }.getOrNull()
 
@@ -1555,9 +1593,8 @@ class CarHome(
         val MENU_BG = Color.parseColor("#FF161C27")
         val SPLIT_ON = Color.parseColor("#6660A5FA")
         const val SPLIT_TIP_SEEN = "split_tip_seen"
-        const val SAVER_IDLE_MS = 5 * 60_000L
         /** A fix older than this says nothing about moving (parked indoors, no GPS). */
-        const val SAVER_FIX_MS = 10_000L
+        const val SAVER_FIX_MS = 30_000L
         const val SAVER_MAX_KMH = 5f
         const val SAVER_MOVE_MS = 60_000L
         const val SAVER_DRIFT_DP = 24

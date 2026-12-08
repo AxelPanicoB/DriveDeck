@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -340,13 +342,20 @@ fun PlateForm(plate: Plate?, onSave: (Plate?) -> Unit) {
 internal fun Chip(text: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Box(
         modifier
-            .size(height = 40.dp, width = 40.dp)
+            // At least 40 dp, taller when the words need two lines (long names, or big text on the phone).
+            .heightIn(min = 40.dp)
+            .fillMaxHeight()
             .clip(RoundedCornerShape(10.dp))
             .background(if (selected) Dash.Blue else Color.Transparent)
             .border(1.dp, if (selected) Dash.Blue else Dash.TileBorder, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = if (selected) Color.White else Dash.Text, fontWeight = FontWeight.Bold) }
+    ) {
+        Text(
+            text, color = if (selected) Color.White else Dash.Text, fontWeight = FontWeight.Bold,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

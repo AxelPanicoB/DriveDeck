@@ -202,7 +202,8 @@
     <string name="settings_night_dim">Darker screen at night</string>
     <string name="settings_night_dim_body">After sunset the car screen dims so it is easier on the eyes</string>
     <string name="settings_screensaver">Screen saver</string>
-    <string name="settings_screensaver_body">Parked with the car screen untouched for 5 minutes, it shows a big clock on a dark background. Tap to come back.</string>
+    <string name="settings_screensaver_body">Parked, with no route and the car screen untouched for %1$d minutes, it shows a big clock on a dark background. Touch the screen to come back.</string>
+    <string name="settings_screensaver_min">%1$d min</string>
     <string name="car_voice_listening">Listening…</string>
     <string name="car_voice_examples">“Open Spotify” · “Navigate to home” · “Next song” · “Read the message” · “Reply”</string>
     <string name="car_voice_missed">Didn’t catch that</string>
@@ -326,7 +327,11 @@
     <string name="dd_help_safe_q">Is it safe to keep debugging on?</string>
     <string name="dd_help_safe_a">Yes. Nobody gets in unless you allow it on your phone. If \"Allow USB debugging?\" shows up and you did not just tap Start in DriveDeck (say, plugged into a computer or a public charger), tap Cancel.</string>
     <string name="whats_new_title">New in DriveDeck %1$s</string>
-    <string name="whats_new">• New ☰ My car menu: fuel, service, insurance, tenencia or refrendo (named as in your state), vehicle verification, Hoy No Circula (CDMX and Edomex) and tyres. It reminds you before every date.
+    <string name="whats_new">• If the car connects before the helper is ready, it switches to the apps as soon as the helper starts; it used to stay on the normal screen.
+• Split screen: pinching the map with two fingers works now; the map used to drift off and lose your position.
+• Screen saver: no longer shows during a route, in split screen or without GPS; any touch closes it, and Settings lets you pick how long to wait (5, 10, 15 or 30 minutes).
+• My car: buttons with long names no longer get cut off with large text.
+• New ☰ My car menu: fuel, service, insurance, tenencia or refrendo (named as in your state), vehicle verification, Hoy No Circula (CDMX and Edomex) and tyres. It reminds you before every date.
 • Fuel: log each fill-up with the grade (regular, premium or diesel) and the station, and see your mileage, your spending and where your car goes further.
 • Service: DriveDeck reminds you of the next one for your brand and keeps your history with what was done, what you paid and the invoice.
 • Insurance: keep your policy (PDF or photos) and the insurer phone.

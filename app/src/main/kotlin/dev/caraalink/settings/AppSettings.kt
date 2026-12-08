@@ -160,6 +160,14 @@ object AppSettings {
 
     fun setScreenSaver(context: Context, on: Boolean) = prefs(context).edit().putBoolean("screen_saver", on).apply()
 
+    /** Minutes parked and untouched before the screen saver: one of [SCREEN_SAVER_CHOICES]. */
+    fun screenSaverMinutes(context: Context): Int =
+        prefs(context).getInt("screen_saver_min", 10).takeIf { it in SCREEN_SAVER_CHOICES } ?: 10
+
+    fun setScreenSaverMinutes(context: Context, minutes: Int) = prefs(context).edit().putInt("screen_saver_min", minutes).apply()
+
+    val SCREEN_SAVER_CHOICES = listOf(5, 10, 15, 30)
+
     /** Turn Developer options off after leaving the car, so bank apps open; back on at the car. */
     /** The helper resets the USB when the car never asks for the phone (like replugging the cable). */
     fun usbKick(context: Context): Boolean = prefs(context).getBoolean("usb_kick", true)

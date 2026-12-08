@@ -115,6 +115,7 @@ class MirrorControlChannel(
 ) : AdbTransport.StreamHandler {
 
     private val framers = HashMap<Int, ReqFramer>()
+    private val fingers = Fingers(logger, host)
 
     override fun onOpen(stream: MirrorStream) {
         framers[stream.localId] = ReqFramer()
@@ -158,12 +159,10 @@ class MirrorControlChannel(
                 val evType = bb.short.toInt()
                 val x = bb.short.toInt()
                 val y = bb.short.toInt()
-                bb.short // slot
+                val slot = bb.short.toInt()
                 val key = bb.short.toInt() and 0xFFFF
                 when (evType) {
-                    1 -> host.onTouch(MotionEvent.ACTION_UP, x, y)
-                    2 -> host.onTouch(MotionEvent.ACTION_DOWN, x, y)
-                    3 -> host.onTouch(MotionEvent.ACTION_MOVE, x, y)
+                    1, 2, 3 -> fingers.event(evType, slot, x, y)
                     4 -> host.onKey(key)
                 }
             }
@@ -218,5 +217,69 @@ class MirrorDataChannel(
             ByteBuffer.allocate(4 + data.size).order(ByteOrder.LITTLE_ENDIAN).putInt(data.size).put(data).array()
 
         val NO_FRAME = ByteArray(4)
+    }
+}
+
+/**
+ * The car's screen events say which finger ("slot") each one is. Read as one finger, a pinch made the touch
+ * jump between both fingers: Google Maps took it for a wild drag, the map flew off and stopped following the
+ * car. Here every finger down is tracked and each event goes out with all of them, as Android expects.
+ * A car that always says slot 0 gets exactly what it got before.
+ */
+internal class Fingers(private val logger: DiagnosticLogger, private val host: MirrorHost) {
+    /** Fingers down, in the order they went down: slot to position. */
+    private val down = LinkedHashMap<Int, Pair<Float, Float>>()
+    private var slotsLogged = 0
+
+    /** [type]: 1 up, 2 down, 3 move, as the car sends them. */
+    fun event(type: Int, rawSlot: Int, x: Int, y: Int) {
+        // Anything odd is the first finger: never more pointers than a hand has.
+        val slot = rawSlot.takeIf { it in 0 until MAX_FINGERS } ?: 0
+        if (slot != 0 && slotsLogged++ < SLOTS_LOGGED) logger.log("touch: finger $slot (type $type)")
+        val pos = x.toFloat() to y.toFloat()
+        when (type) {
+            2, 3 -> {
+                val isNew = slot !in down
+                down[slot] = pos
+                // A down for a finger already down (a car that only ever says slot 0) is a move, as before.
+                send(
+                    when {
+                        !isNew -> MotionEvent.ACTION_MOVE
+                        down.size == 1 -> MotionEvent.ACTION_DOWN
+                        else -> pointer(MotionEvent.ACTION_POINTER_DOWN, slot)
+                    },
+                )
+            }
+            1 -> {
+                if (down.isEmpty()) {
+                    host.onTouch(MotionEvent.ACTION_UP, x, y)
+                    return
+                }
+                if (slot in down) down[slot] = pos
+                if (down.size == 1 || slot !in down) {
+                    send(MotionEvent.ACTION_UP)
+                    down.clear()
+                } else {
+                    send(pointer(MotionEvent.ACTION_POINTER_UP, slot))
+                    down.remove(slot)
+                }
+            }
+        }
+    }
+
+    private fun pointer(action: Int, slot: Int): Int =
+        action or (down.keys.indexOf(slot).coerceAtLeast(0) shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+
+    private fun send(action: Int) {
+        val slots = down.keys.toIntArray()
+        if (slots.isEmpty()) return
+        val xs = FloatArray(slots.size) { down.getValue(slots[it]).first }
+        val ys = FloatArray(slots.size) { down.getValue(slots[it]).second }
+        host.onTouchPointers(action, slots, xs, ys)
+    }
+
+    companion object {
+        const val MAX_FINGERS = 10
+        const val SLOTS_LOGGED = 20
     }
 }

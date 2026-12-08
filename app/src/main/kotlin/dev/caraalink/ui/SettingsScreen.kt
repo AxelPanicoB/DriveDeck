@@ -243,6 +243,7 @@ private fun CarHomeGroup() {
     var notices by remember { mutableStateOf(AppSettings.carNotices(context) == true) }
     var nightDim by remember { mutableStateOf(AppSettings.nightDim(context)) }
     var saver by remember { mutableStateOf(AppSettings.screenSaver(context)) }
+    var saverMin by remember { mutableStateOf(AppSettings.screenSaverMinutes(context)) }
     var debugGuard by remember { mutableStateOf(AppSettings.debugGuard(context)) }
     var touchGuard by remember { mutableStateOf(AppSettings.touchGuard(context)) }
     var usbKick by remember { mutableStateOf(AppSettings.usbKick(context)) }
@@ -320,7 +321,21 @@ private fun CarHomeGroup() {
         ListItem(
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             headlineContent = { Text(stringResource(R.string.settings_screensaver), style = MaterialTheme.typography.bodyLarge) },
-            supportingContent = { Text(stringResource(R.string.settings_screensaver_body), color = Dash.Muted) },
+            supportingContent = {
+                Column {
+                    Text(stringResource(R.string.settings_screensaver_body, saverMin), color = Dash.Muted)
+                    // How long first: some want it soon, others only on a long stop.
+                    if (saver) Row(Modifier.padding(top = 8.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                        AppSettings.SCREEN_SAVER_CHOICES.forEach { m ->
+                            androidx.compose.material3.FilterChip(
+                                selected = m == saverMin,
+                                onClick = { saverMin = m; AppSettings.setScreenSaverMinutes(context, m) },
+                                label = { Text(stringResource(R.string.settings_screensaver_min, m)) },
+                            )
+                        }
+                    }
+                }
+            },
             leadingContent = { Icon(rememberVectorPainter(Icons.Rounded.Info), contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
             trailingContent = {
                 Switch(checked = saver, onCheckedChange = {

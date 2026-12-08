@@ -182,7 +182,8 @@
     <string name="settings_night_dim">Pantalla más oscura de noche</string>
     <string name="settings_night_dim_body">Al anochecer la pantalla del carro baja su brillo para no deslumbrar</string>
     <string name="settings_screensaver">Pantalla de reposo</string>
-    <string name="settings_screensaver_body">Estacionado y sin tocar la pantalla del carro 5 minutos, muestra un reloj grande en fondo oscuro. Tócala para volver.</string>
+    <string name="settings_screensaver_body">Estacionado, sin ruta y sin tocar la pantalla del carro %1$d minutos, muestra un reloj grande en fondo oscuro. Toca la pantalla para volver.</string>
+    <string name="settings_screensaver_min">%1$d min</string>
     <string name="car_voice_listening">Te escucho…</string>
     <string name="car_voice_examples">“Abre Spotify” · “Navega a casa” · “Siguiente canción” · “Llama a Mamá” · “Lee el mensaje” · “Responde”</string>
     <string name="car_voice_missed">No te escuché</string>
@@ -306,7 +307,11 @@
     <string name="dd_help_safe_q">¿Es seguro dejar la depuración prendida?</string>
     <string name="dd_help_safe_a">Sí. Nadie puede entrar sin que lo permitas en tu celular. Si te aparece «¿Permitir depuración USB?» y no acabas de tocar Encender en DriveDeck (por ejemplo, al conectarte a una computadora o un cargador público), toca Cancelar.</string>
     <string name="whats_new_title">Novedades de DriveDeck %1$s</string>
-    <string name="whats_new">• Nuevo menú ☰ «Mi carro»: gasolina, servicio, seguro, tenencia o refrendo (con el nombre de tu estado), verificación vehicular, Hoy No Circula (CDMX y Edomex) y llantas. Te avisa antes de cada fecha.
+    <string name="whats_new">• Si el carro se conecta antes de que el ayudante esté listo, en cuanto arranca pasa solo a las apps; antes se quedaba en la pantalla normal.
+• Pantalla dividida: acercar y alejar el mapa con dos dedos ya funciona; antes el mapa se movía solo y perdía tu ubicación.
+• Pantalla de reposo: ya no sale con una ruta activa, en pantalla dividida ni sin GPS; se quita con cualquier toque, y en Ajustes eliges cuánto tiempo esperar (5, 10, 15 o 30 minutos).
+• Mi carro: los botones con nombres largos ya no se cortan con letra grande.
+• Nuevo menú ☰ «Mi carro»: gasolina, servicio, seguro, tenencia o refrendo (con el nombre de tu estado), verificación vehicular, Hoy No Circula (CDMX y Edomex) y llantas. Te avisa antes de cada fecha.
 • Gasolina: anota cada carga con el tipo (regular, premium o diésel) y la gasolinera, y ve tu rendimiento, tu gasto y dónde te rinde más.
 • Servicio: DriveDeck te avisa del siguiente según tu marca, y guarda tu historial con lo que le hicieron, cuánto pagaste y la factura.
 • Seguro: guarda tu póliza (PDF o fotos) y el teléfono de tu aseguradora.

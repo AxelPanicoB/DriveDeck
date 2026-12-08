@@ -32,7 +32,7 @@ Descarga **DriveDeck.apk** de la [última versión](../../releases/latest). Al a
 - **Llamadas de WhatsApp** y otras apps con botones para contestar o colgar.
 - **Rutas al carro**: si Uber, DiDi, InDrive o WhatsApp abren una ruta en Maps o Waze, se pasa sola a la pantalla del carro. La siguiente vuelta también sale en el tablero.
 - **¿Dónde me estacioné?** Al desconectar el cable, DriveDeck guarda dónde dejaste el carro.
-- **Pantalla de reposo**: estacionado y sin tocar 5 minutos, el carro muestra un reloj grande.
+- **Pantalla de reposo**: estacionado, sin ruta y sin tocar la pantalla, el carro muestra un reloj grande. Tú eliges el tiempo (5, 10, 15 o 30 minutos) o la apagas en Ajustes.
 - **Al volver a subirte** se abre la app que tenías y sigue la música, si iba sonando.
 - **Si el carro no detecta tu celular** al conectarlo, DriveDeck reinicia el USB solo, como si desconectaras y conectaras el cable. Si ni así, te avisa qué hacer.
 - **Pantalla más oscura de noche** y **avisos** si el celular se calienta o se queda sin batería.

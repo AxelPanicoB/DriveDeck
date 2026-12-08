@@ -250,6 +250,7 @@ object CarShellServer {
 
     /** The car left: stop encoding now, and give the open apps back to the phone if it doesn't return soon. */
     private fun stopVideo() {
+        audioNote("the car left")
         shown = null
         encoder?.release()
         encoder = null
@@ -452,6 +453,30 @@ object CarShellServer {
         splitFocused = true
         apps.execute { open(id, component, null) { false } }
         startWatch()
+        audioNote("split: ${component.substringBefore('/')} opened")
+    }
+
+    /**
+     * Drivers hear the music stop or skip for a moment when the split screen opens or the car leaves. Nothing
+     * in DriveDeck asks for the audio, so a few seconds later write down who did: the phone's own record of
+     * audio focus and of players starting and pausing (app names and times, nothing else).
+     */
+    private fun audioNote(why: String) {
+        Thread({
+            Thread.sleep(AUDIO_NOTE_DELAY_MS)
+            val since = System.currentTimeMillis() - AUDIO_NOTE_DELAY_MS - AUDIO_NOTE_BEFORE_MS
+            val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+            val lines = run(listOf("dumpsys", "audio")).lineSequence()
+                .map { it.trim() }
+                .filter { AUDIO_EVENT.containsMatchIn(it) }
+                // Event lines start "12-07 18:20:01:123": keep the ones around what just happened.
+                .filter { line -> (runCatching { stamp.parse("$year-" + line.take(14))?.time }.getOrNull() ?: 0L) >= since }
+                .map { it.replace(AUDIO_NOISE, "").take(220) }
+                .toList()
+                .takeLast(AUDIO_NOTE_LINES)
+            log("audio after $why: " + if (lines.isEmpty()) "no focus changes" else lines.joinToString(" | "))
+        }, "audio-note").apply { isDaemon = true }.start()
     }
 
     /** The app window that should be on the car screen right now, and where. */
@@ -830,6 +855,7 @@ object CarShellServer {
     /** Puts the split pane's display at ([x], [y]) [w]x[h]; [w] 0 closes the split and the apps in it (they keep running). */
     private fun setSplitArea(x: Int, y: Int, w: Int, h: Int) {
         if (w <= 0 || h <= 0) {
+            if (splitArea != null) audioNote("split closed")
             splitArea = null
             splitFocused = false
             val vd = splitDisplay ?: return
@@ -841,6 +867,7 @@ object CarShellServer {
         }
         val surface = appsSurface("split") ?: return log("split area: DriveDeck gave no surface")
         val vd = splitDisplay
+        if (splitArea == null) audioNote("split opened")
         if (vd == null) {
             splitDisplay = createDisplay(SPLIT_DISPLAY_NAME, w, h, appsDpi(h), surface)
             log("split display ${splitDisplay?.display?.displayId} ${w}x$h at $x,$y")
@@ -942,6 +969,12 @@ object CarShellServer {
     private const val KEEP_DISPLAY_MS = 30_000L
     private const val XIAOMI_FREEFORM_SCALE = 0.7f
     private const val WATCH_MS = 2_000L
+    private const val AUDIO_NOTE_DELAY_MS = 4_000L
+    private const val AUDIO_NOTE_BEFORE_MS = 3_000L
+    private const val AUDIO_NOTE_LINES = 12
+    /** In "dumpsys audio": who asked for or gave up the audio, who lost it, and players starting or pausing. */
+    private val AUDIO_EVENT = Regex("""requestAudioFocus|abandonAudioFocus|dispatching onAudioFocusChange|focus loss|piid:\d+ .*(state:|event:)""")
+    private val AUDIO_NOISE = Regex("""clientId=\S+|source:\S+|android\.os\.BinderProxy@\S+""")
     private val TASK_ID = Regex("""Task\{\S+ #(\d+) """)
     private val AFFINITY = Regex("""A=\d+:([\w.]+)""")
     /** An activity of a task: package, class, task id. */

@@ -39,7 +39,10 @@ class CarSession(
     private val remote get() = encoder as? dev.caraalink.shell.RemoteCarEncoder
     private var pxc: PxcChannel? = null
     private val features = CarFeatures(context)
-    private val display = CarDisplay(context, onOpenAa = { openAndroidAuto() })
+    private val display = CarDisplay(context, onOpenAa = { aaByHand = true; openAndroidAuto() })
+
+    /** The driver tapped to open Android Auto: a helper that comes up late mustn't take it away. */
+    @Volatile private var aaByHand = false
 
     /** The driver left Android Auto on purpose; stay on Closed until they tap to reopen. */
     private fun closeAa() {
@@ -117,6 +120,8 @@ class CarSession(
         aaWatchdog.removeCallbacksAndMessages(null)
         pollThread?.interrupt()
         pollThread = null
+        helperWatch?.interrupt()
+        helperWatch = null
         AndroidAutoServer.cancelNeedsTap(context)
         dev.caraalink.aa.AaReconnectBus.onVideoSettingsChanged = null
         // Closing an Android Auto connection mid-handshake wedges its server ("Already connected" later).
@@ -396,7 +401,13 @@ class CarSession(
 
     // --- MirrorHost ---
 
-    override fun onCaptureConfig(config: CaptureConfig) {
+    override fun onCaptureConfig(config: CaptureConfig) = synchronized(encoderLock) { applyCaptureConfig(config) }
+
+    /** onCaptureConfig and the late switch to car apps both replace the encoder: one at a time. */
+    private val encoderLock = Any()
+    private var encoderParams: Triple<Int, Int, Boolean>? = null
+
+    private fun applyCaptureConfig(config: CaptureConfig) {
         val previous = this.config
         this.config = config
         CarScreenInfo.update(config.width, config.height)
@@ -422,6 +433,7 @@ class CarSession(
             return
         }
         lastBitRate = bitRate
+        encoderParams = Triple(fps, bitRate, perf)
         encoder?.release()
         if (perf) logger.log("performance mode: video ${fps}fps ${bitRate / 1000}kbps (car asked ${carFps}fps ${carBitRate / 1000}kbps)")
         val enc = startRemoteEncoder(config, fps, bitRate, perf) ?: run {
@@ -434,6 +446,28 @@ class CarSession(
             }
             local
         }
+        useEncoder(enc)
+        if (enc !is dev.caraalink.shell.RemoteCarEncoder && helperLate) watchForHelper()
+        // First point the car display exists; once per session, since every CONFIG_CAPTURE lands here.
+        if (!autoLaunchedAa) {
+            autoLaunchedAa = true
+            // Re-checked here: wireless reaches this point seconds after the user may have tapped «دعمت قبل كده».
+            if (enc is dev.caraalink.shell.RemoteCarEncoder) {
+                // Car apps mode is our own car screen: straight to the map home, no Android Auto.
+                logger.log("car apps mode: opening the map home")
+                display.showStatus(CarScreen.CLOSED)
+            } else if (showSupportPage && !dev.caraalink.settings.AppSettings.supported(context)) {
+                logger.log("showing the monthly support page before Android Auto")
+                dev.caraalink.settings.AppSettings.setSupportCarPageShownAt(context, System.currentTimeMillis())
+                display.showStatus(CarScreen.SUPPORT)
+            } else {
+                openAndroidAuto()
+            }
+        }
+    }
+
+    /** Points the car screen at [enc]: the helper's display in car apps mode, our own virtual display otherwise. */
+    private fun useEncoder(enc: dev.caraalink.video.CarEncoder) {
         synchronized(frameLock) {
             codecConfig = null
             configSent = false
@@ -466,30 +500,84 @@ class CarSession(
             display.followPhone = null
             display.appBack = null
             display.hostLauncher = null
-            display.attach((enc as CarVideoEncoder).inputSurface, config.encodeWidth, config.encodeHeight)
+            val local = enc as CarVideoEncoder
+            display.attach(local.inputSurface, local.width, local.height)
         }
-        // First point the car display exists; once per session, since every CONFIG_CAPTURE lands here.
-        if (!autoLaunchedAa) {
-            autoLaunchedAa = true
-            // Re-checked here: wireless reaches this point seconds after the user may have tapped «دعمت قبل كده».
-            if (enc is dev.caraalink.shell.RemoteCarEncoder) {
-                // Car apps mode is our own car screen: straight to the map home, no Android Auto.
-                logger.log("car apps mode: opening the map home")
-                display.showStatus(CarScreen.CLOSED)
-            } else if (showSupportPage && !dev.caraalink.settings.AppSettings.supported(context)) {
-                logger.log("showing the monthly support page before Android Auto")
-                dev.caraalink.settings.AppSettings.setSupportCarPageShownAt(context, System.currentTimeMillis())
-                display.showStatus(CarScreen.SUPPORT)
-            } else {
-                openAndroidAuto()
+    }
+
+    /** Car apps are on but the helper wasn't running when the car asked for the picture. */
+    @Volatile private var helperLate = false
+    @Volatile private var helperWatch: Thread? = null
+
+    /**
+     * The helper often comes up a little after the car (in the car there's no Wi-Fi for Wireless debugging, and
+     * Android 11 or MediaTek phones restart debugging when the car connects). Real logs: the car fell back to the
+     * normal screen and stayed there, though the helper was running half a minute later. Watch for it for a
+     * while and switch the car to the apps screen once it's up, unless the driver opened Android Auto by hand.
+     */
+    private fun watchForHelper() {
+        if (released || helperWatch?.isAlive == true) return
+        helperWatch = Thread({
+            try {
+                val until = System.currentTimeMillis() + HELPER_LATE_MS
+                // Wireless: nothing else tries to start it (a cable session has the service's own try).
+                // Only through the local port, which needs no Wi-Fi; Wireless debugging needs Wi-Fi the car doesn't have.
+                if (accessory == null && dev.caraalink.shell.CarShell.needsLocal(context) && dev.caraalink.shell.CarShell.localReady(context) &&
+                    !dev.caraalink.shell.CarShell.isRunning(context)
+                ) {
+                    val r = dev.caraalink.shell.CarShell.startLocal(context, waitMs = 20_000)
+                    logger.log("car apps mode: starting the helper through local debugging: ${if (r.isSuccess) "ok" else r.exceptionOrNull()?.message}")
+                }
+                while (!released && System.currentTimeMillis() < until) {
+                    if (aaByHand || remote != null) return@Thread
+                    if (dev.caraalink.shell.CarShell.isRunning(context)) {
+                        // A moment for the helper to settle before asking it for the car display.
+                        Thread.sleep(1_500)
+                        switchToCarApps()
+                        return@Thread
+                    }
+                    Thread.sleep(2_000)
+                }
+            } catch (_: InterruptedException) {
             }
+        }, "helper-late").also { it.isDaemon = true; it.start() }
+    }
+
+    private fun switchToCarApps() = synchronized(encoderLock) {
+        val c = config ?: return@synchronized
+        val (fps, bitRate, perf) = encoderParams ?: return@synchronized
+        if (released || aaByHand || remote != null) return@synchronized
+        val enc = dev.caraalink.shell.RemoteCarEncoder(
+            context, c.encodeWidth, c.encodeHeight, CarDisplay.dpiFor(c.encodeWidth, c.encodeHeight), fps, bitRate, perf, ::onEncodedFrame, logger::log,
+        )
+        try {
+            enc.start()
+        } catch (e: dev.caraalink.shell.RemoteCarEncoder.TouchBlocked) {
+            enc.release()
+            logger.log("car apps mode: helper up now, but the phone blocks touches; staying on the normal car screen")
+            dev.caraalink.shell.HelperStarter.notifyTouchBlocked(context, stuck = e.stuck)
+            display.touchBlocked = true
+            return@synchronized
+        } catch (e: Exception) {
+            enc.release()
+            logger.log("car apps mode: helper up now, but its display failed (${e.message}); staying on the normal car screen")
+            return@synchronized
         }
+        logger.log("car apps mode: helper up now, switching the car to the apps (display ${enc.display?.displayId})")
+        helperLate = false
+        // Android Auto was only there because the apps weren't ready.
+        main.post { if (!released) closeAa() }
+        encoder?.release()
+        useEncoder(enc)
+        main.post { if (!released) display.showStatus(CarScreen.CLOSED) }
+        enc.requestKeyFrame()
     }
 
     @Volatile private var autoLaunchedAa = false
 
     /** Car apps mode, when on and its helper is running; null means use our own encoder as always. */
     private fun startRemoteEncoder(config: CaptureConfig, fps: Int, bitRate: Int, perf: Boolean): dev.caraalink.shell.RemoteCarEncoder? {
+        helperLate = false
         if (!dev.caraalink.settings.AppSettings.carApps(context)) return null
         val w = config.encodeWidth
         val h = config.encodeHeight
@@ -512,6 +600,7 @@ class CarSession(
                 enc.release()
                 if (attempt == HELPER_TRIES - 1) {
                     logger.log("car apps mode unavailable, using the normal car screen: ${e.message}")
+                    helperLate = true
                 } else {
                     logger.log("car apps mode: helper not ready (${e.message}), trying again")
                     Thread.sleep(1_000)
@@ -673,6 +762,8 @@ class CarSession(
 
     companion object {
         private const val HELPER_TRIES = 4
+        /** How long after falling back to the normal car screen a late helper still switches the car to the apps. */
+        private const val HELPER_LATE_MS = 120_000L
         private const val TAG = "CarSession"
         private const val APPSTATUS_BACKGROUND = 0x20030
         private const val MAX_PULL_QUEUE = 2
