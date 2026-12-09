@@ -319,6 +319,7 @@ class CarHome(
                 main.postDelayed({ resumeOnConnect() }, RESUME_DELAY_MS)
             }
             running = true
+            CarApps.loadAllAsync(context) // ready before the drawer opens
             main.removeCallbacks(tick)
             main.postDelayed(tick, TICK_MS)
             runCatching {
@@ -916,10 +917,14 @@ class CarHome(
 
     private fun openDrawer(pane: Pane? = null) {
         if (drawer != null) return
+        val all = CarApps.allNow(context) ?: run {
+            logger.log("app drawer: loading the apps first")
+            CarApps.loadAllAsync(context) { if (running && drawer == null) openDrawer(pane) }
+            return
+        }
         pickingPane = pane
         val forSplit = pane != null
         logger.log(if (forSplit) "app drawer opened for the split screen ($pane)" else "app drawer opened")
-        val all = CarApps.loadAll(context)
         // A full-screen shade with the list in a card inside it. The card starts right of the rail and
         // keeps off the edges: the tap that opened it (the rail's bottom button, or Home) used to land
         // on whatever app sat there and open it. Taps on apps are also ignored for a moment after opening.
@@ -1280,7 +1285,11 @@ class CarHome(
         dropMusicPicker()
         val other = paneApp(if (pane == Pane.MAIN) Pane.SPLIT else Pane.MAIN)
         val list = choices ?: run {
-            val all = CarApps.loadAll(context).filter { it.packageName != other }
+            val all = (CarApps.allNow(context) ?: run {
+                logger.log("split screen: loading the apps for the picker first")
+                CarApps.loadAllAsync(context) { if (running && splitOn) showPanePicker(pane, title) }
+                return
+            }).filter { it.packageName != other }
             (CarApps.mostUsed(context, all, PICK_APPS) + CarApps.railPackages(context).mapNotNull { p -> all.firstOrNull { it.packageName == p } } + all)
                 .distinctBy { it.packageName }.take(PICK_APPS)
         }

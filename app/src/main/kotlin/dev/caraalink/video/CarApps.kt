@@ -43,6 +43,45 @@ object CarApps {
             .sortedBy { it.label.lowercase() }
     }
 
+    // --- the full list, kept in memory ---
+    // Loading every icon took over 10 s on a realme (ColorOS themes each one): on the main thread the car
+    // screen froze, Android closed DriveDeck as not responding and the car connection dropped.
+
+    @Volatile private var allCache: List<CarApp>? = null
+    @Volatile private var allAt = 0L
+    private val waiting = mutableListOf<(List<CarApp>) -> Unit>()
+    private var loading = false
+    private const val ALL_FRESH_MS = 10 * 60_000L
+
+    /** The full list if it's in memory (a stale one is refreshed in the background); null: [loadAllAsync] first. */
+    fun allNow(context: Context): List<CarApp>? {
+        val list = allCache ?: return null
+        if (android.os.SystemClock.elapsedRealtime() - allAt > ALL_FRESH_MS) loadAllAsync(context)
+        return list
+    }
+
+    /** Loads the full list off the main thread; [done] runs on the main thread with it. */
+    fun loadAllAsync(context: Context, done: ((List<CarApp>) -> Unit)? = null) {
+        val app = context.applicationContext
+        synchronized(waiting) {
+            done?.let { waiting += it }
+            if (loading) return
+            loading = true
+        }
+        Thread({
+            val list = runCatching { loadAll(app) }.getOrNull()
+            if (list != null) {
+                allCache = list
+                allAt = android.os.SystemClock.elapsedRealtime()
+            }
+            val callbacks = synchronized(waiting) { loading = false; waiting.toList().also { waiting.clear() } }
+            val result = list ?: allCache.orEmpty()
+            if (callbacks.isNotEmpty()) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post { callbacks.forEach { it(result) } }
+            }
+        }, "car-apps").apply { isDaemon = true }.start()
+    }
+
     /** The app [packageName] as something the car can open, if it has a launcher entry. */
     fun forPackage(context: Context, packageName: String): CarApp? {
         val pm = context.packageManager

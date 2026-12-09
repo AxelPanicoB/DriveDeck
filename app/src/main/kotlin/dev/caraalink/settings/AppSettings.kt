@@ -174,6 +174,13 @@ object AppSettings {
 
     fun setUsbKick(context: Context, on: Boolean) = prefs(context).edit().putBoolean("usb_kick", on).apply()
 
+    /** Android 12 and older sleep the car screen with the phone's: keep the phone's on (dimmed) while at the car. */
+    val screenAwakeApplies: Boolean get() = android.os.Build.VERSION.SDK_INT < 33
+
+    fun screenAwake(context: Context): Boolean = prefs(context).getBoolean("screen_awake", true)
+
+    fun setScreenAwake(context: Context, on: Boolean) = prefs(context).edit().putBoolean("screen_awake", on).apply()
+
     fun debugGuard(context: Context): Boolean = prefs(context).getBoolean("debug_guard", false)
 
     fun setDebugGuard(context: Context, on: Boolean) = prefs(context).edit().putBoolean("debug_guard", on).apply()

@@ -52,6 +52,7 @@ class UsbLinkForegroundService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var wakeLock: PowerManager.WakeLock? = null
+    private var screenLock: PowerManager.WakeLock? = null
     private var sniffer: UsbSnifferDiagnostic? = null
     private var adbProbe: AdbHandshakeProbe? = null
     private var session: CarSession? = null
@@ -93,13 +94,13 @@ class UsbLinkForegroundService : Service() {
             handler.post { onWirelessStreaming() }
         }
         if (it.phase == ConnectionPhase.STREAMING) {
-            handler.post { transportReconnectAttempts = 0 }
+            handler.post { transportReconnectAttempts = 0; deadCableCount = 0; cancelDeadCable() }
             AppSettings.setCarConnectedOnce(this)
         }
         // Music only reaches the car over Bluetooth: warn while streaming without it.
         when (it.phase) {
-            ConnectionPhase.STREAMING -> handler.post { btWatch.start(); musicResume.start() }
-            ConnectionPhase.DISCONNECTED, ConnectionPhase.ERROR -> handler.post { btWatch.stop(); musicResume.stop() }
+            ConnectionPhase.STREAMING -> handler.post { btWatch.start(); musicResume.start(); keepScreenAwake(true) }
+            ConnectionPhase.DISCONNECTED, ConnectionPhase.ERROR -> handler.post { btWatch.stop(); musicResume.stop(); keepScreenAwake(false) }
             else -> Unit
         }
         // "¿Dónde me estacioné?": back in the car the old spot is moot; leaving it, this is where it stays.
@@ -307,6 +308,7 @@ class UsbLinkForegroundService : Service() {
                 // A replaced session's end must not stop the service under the new one.
                 if (session !== s) return@post
                 session = null
+                if (reason.contains("zero kick")) noteDeadCable(reason)
                 if (!stopping && isTransportIoFailure(reason) && pendingAccessory != null) {
                     scheduleTransportReconnect()
                 } else if (!stopping && reason.contains("never asked for the picture") && pendingAccessory != null) {
@@ -354,6 +356,7 @@ class UsbLinkForegroundService : Service() {
         sniffer?.stop()
         adbProbe?.stop()
         releaseWakeLock()
+        keepScreenAwake(false)
         super.onDestroy()
     }
 
@@ -629,6 +632,47 @@ class UsbLinkForegroundService : Service() {
         runCatching { getSystemService(NotificationManager::class.java).notify(HELPER_OFF_ID, n) }
     }
 
+    /**
+     * The car opened us but not one byte got through (every write: ENODEV): the phone's USB isn't passing
+     * data, it fell back to charge only. Seen on a nubia (MyOS) with USB debugging on. The first time, the
+     * log gets the phone's USB and debugging state; after [DEAD_CABLE_NOTICE] in a row, the phone says so.
+     */
+    private fun noteDeadCable(reason: String) {
+        deadCableCount++
+        if (deadCableCount == 1) phoneLog.log("cable passes no data ($reason): ${usbState()}")
+        if (deadCableCount != DEAD_CABLE_NOTICE) return
+        phoneLog.log("cable passed no data $deadCableCount times in a row: telling the user")
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val text = getString(R.string.dead_cable_body)
+        val n = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_bridge)
+            .setContentTitle(getString(R.string.dead_cable_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        runCatching { getSystemService(NotificationManager::class.java).notify(DEAD_CABLE_ID, n) }
+    }
+
+    private fun cancelDeadCable() {
+        runCatching { getSystemService(NotificationManager::class.java).cancel(DEAD_CABLE_ID) }
+    }
+
+    /** USB debugging, wireless debugging, and what the phone says its USB is doing (when it lets us read it). */
+    private fun usbState(): String {
+        val r = contentResolver
+        val usbDebug = android.provider.Settings.Global.getInt(r, android.provider.Settings.Global.ADB_ENABLED, 0) == 1
+        val wifiDebug = android.provider.Settings.Global.getInt(r, "adb_wifi_enabled", 0) == 1
+        fun prop(name: String) = runCatching {
+            val p = Runtime.getRuntime().exec(arrayOf("getprop", name))
+            p.inputStream.bufferedReader().use { it.readText().trim() }.also { p.waitFor() }
+        }.getOrNull().orEmpty().ifEmpty { "?" }
+        return "usb debugging=${if (usbDebug) "on" else "off"} wireless debugging=${if (wifiDebug) "on" else "off"} " +
+            "local port=${dev.caraalink.shell.CarShell.needsLocal(this)} " +
+            "usb config=${prop("sys.usb.config")} state=${prop("sys.usb.state")} adb tcp port=${prop("service.adb.tcp.port")}"
+    }
+
     private fun cancelHelperOff() {
         runCatching { getSystemService(NotificationManager::class.java).cancel(HELPER_OFF_ID) }
     }
@@ -710,6 +754,7 @@ class UsbLinkForegroundService : Service() {
         adbProbe?.stop()
         adbProbe = null
         releaseWakeLock()
+        keepScreenAwake(false)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -720,6 +765,31 @@ class UsbLinkForegroundService : Service() {
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "caraalink:usb-link").apply {
             setReferenceCounted(false)
             acquire(/* no timeout — released explicitly on stop/destroy */)
+        }
+    }
+
+    /**
+     * Android 12 and older put the car screen to sleep with the phone's (no always-unlocked displays), so the car
+     * freezes or shows the lock clock. While streaming, keep the phone's screen on but dimmed. The power button still
+     * turns it off.
+     */
+    @Suppress("DEPRECATION")
+    private fun keepScreenAwake(on: Boolean) {
+        if (on && AppSettings.screenAwakeApplies && AppSettings.screenAwake(this)) {
+            if (screenLock?.isHeld == true) return
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            screenLock = runCatching {
+                pm.newWakeLock(PowerManager.SCREEN_DIM_WAKE_LOCK, "caraalink:car-screen").apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            }.onFailure { phoneLog.log("keep screen on failed: ${it.message}") }.getOrNull()
+            if (screenLock != null) phoneLog.log("phone screen kept on (dimmed) while at the car")
+        } else {
+            val lock = screenLock ?: return
+            if (lock.isHeld) lock.release()
+            screenLock = null
+            phoneLog.log("phone screen may sleep again")
         }
     }
 
@@ -793,6 +863,11 @@ class UsbLinkForegroundService : Service() {
         private const val QD_FAST_TRIES = 3
         private const val OPEN_TO_RECONNECT_ID = 4
         private const val HELPER_OFF_ID = 6
+        private const val DEAD_CABLE_ID = 9
+        /** Sessions in a row where the cable passed no data before the phone says so. */
+        private const val DEAD_CABLE_NOTICE = 3
+        /** Kept across service restarts: the car opens us again each time, starting a new service. */
+        private var deadCableCount = 0
         private const val SEARCH_TIMEOUT_MS = 30_000L
         private const val CONNECT_TIMEOUT_MS = 30_000L
         private const val RECONNECT_WINDOW_MS = 120_000L

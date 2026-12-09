@@ -331,7 +331,10 @@
     <string name="dd_help_safe_q">Is it safe to keep debugging on?</string>
     <string name="dd_help_safe_a">Yes. Nobody gets in unless you allow it on your phone. If \"Allow USB debugging?\" shows up and you did not just tap Start in DriveDeck (say, plugged into a computer or a public charger), tap Cancel.</string>
     <string name="whats_new_title">New in DriveDeck %1$s</string>
-    <string name="whats_new">• Music: no longer pauses and starts again by itself when you plug in or close the split screen.
+    <string name="whats_new">• Android 12 or older: new option in Settings to keep the phone screen on (dimmed) while at the car, so the car screen no longer freezes or shows the lock clock when the phone screen turns off by itself.
+• The car app menu no longer freezes or disconnects on phones that load icons slowly.
+• If the cable passes no data (the phone stays on \"Charging only\"), DriveDeck tells you what to do.
+• Music: no longer pauses and starts again by itself when you plug in or close the split screen.
 • Split screen: the ▦ button opens its menu to change the left or right app, and an app opened from the list asks which side it goes on. Notices show centered.
 • YouTube fills the width of its side of the screen.
 • If DriveDeck updates while the phone is plugged into the car, it connects again by itself; the screen used to stay black.
@@ -363,6 +366,8 @@
     <string name="touch_blocked_title">Your phone won\'t let the car touch its apps</string>
     <string name="touch_blocked_body">So the car opened the normal screen. Turn on “DriveDeck: touch in the car” in Accessibility (if it\'s greyed out: App info → ⋮ → Allow restricted settings), then unplug and plug the cable back in. Tap here to open Accessibility.</string>
     <string name="helper_auto_starting">Starting car apps…</string>
+    <string name="dead_cable_title">The car sees your phone, but the cable passes no data</string>
+    <string name="dead_cable_body">Your phone left USB on \"Charging only\". Try another cable or port. If USB debugging is on, turn it off, restart the phone and plug in again. If nothing changes, send your logs from DriveDeck.</string>
     <string name="helper_notif_title">Car apps are off</string>
     <string name="helper_notif_body">Tap Start. If they don\'t start, open DriveDeck to see what to check.</string>
     <string name="helper_notif_start">Start</string>
@@ -561,6 +566,8 @@
     <string name="fuel_history_all">ALL FILL-UPS</string>
     <string name="fuel_history_share">Share as a table (CSV)</string>
     <string name="fuel_drop">Your last tank did %d %% fewer km/l than usual. Check the tyre pressure, and if it repeats, mention it at the service.</string>
+    <string name="settings_screen_awake">Keep the phone screen on at the car</string>
+    <string name="settings_screen_awake_body">On Android 12 or older, when the phone screen turns off, the car screen freezes or shows the lock clock. With this on, while connected to the car, the phone screen stays on but dimmed. The power button still turns it off.</string>
     <string name="settings_usb_kick">Wake up a car that does not answer</string>
     <string name="settings_usb_kick_body">If the car does not ask for the phone within 12 seconds of plugging in, DriveDeck restarts the USB of the phone, like unplugging and plugging the cable (up to twice). Needs the car apps on. On a computer it can cause a short blip.</string>
     <string name="menu_title">My car</string>

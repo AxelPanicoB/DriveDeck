@@ -161,7 +161,7 @@ class CarVoice(
             }
             else -> {
                 val name = toOpen ?: p
-                val all = CarApps.loadAll(context)
+                val all = CarApps.allNow(context) ?: CarApps.loadAll(context)
                 val app = all.firstOrNull { plain(it.label) == name } ?: all.firstOrNull { plain(it.label).startsWith(name) }
                     ?: all.firstOrNull { name.length >= 3 && plain(it.label).contains(name) }
                     ?: all.firstOrNull { plain(it.label).length >= 3 && name.contains(plain(it.label)) }

@@ -311,7 +311,10 @@
     <string name="dd_help_safe_q">¿Es seguro dejar la depuración prendida?</string>
     <string name="dd_help_safe_a">Sí. Nadie puede entrar sin que lo permitas en tu celular. Si te aparece «¿Permitir depuración USB?» y no acabas de tocar Encender en DriveDeck (por ejemplo, al conectarte a una computadora o un cargador público), toca Cancelar.</string>
     <string name="whats_new_title">Novedades de DriveDeck %1$s</string>
-    <string name="whats_new">• Música: ya no se pausa ni se reanuda sola al conectar el celular ni al cerrar la pantalla dividida.
+    <string name="whats_new">• Android 12 o anterior: nueva opción en Ajustes para mantener la pantalla del celular prendida (oscurecida) mientras estás en el carro. Así la pantalla del carro ya no se congela ni muestra el reloj de bloqueo cuando el celular se apaga solo.
+• El menú de apps del carro ya no se traba ni desconecta en celulares que tardan en cargar los íconos.
+• Si el cable no pasa datos (el celular se queda en «Solo carga»), DriveDeck te avisa qué hacer.
+• Música: ya no se pausa ni se reanuda sola al conectar el celular ni al cerrar la pantalla dividida.
 • Pantalla dividida: el botón ▦ abre su menú para cambiar la app de la izquierda o de la derecha, y al abrir una app de la lista te pregunta en qué lado va. Los avisos salen centrados.
 • YouTube llena el ancho de su lado de la pantalla.
 • Si DriveDeck se actualiza con el celular conectado al carro, se vuelve a conectar solo; antes la pantalla se quedaba en negro.
@@ -343,6 +346,8 @@
     <string name="touch_blocked_title">Tu celular no deja tocar las apps en el carro</string>
     <string name="touch_blocked_body">Por eso el carro abrió la pantalla normal. Prende «DriveDeck: touch en el carro» en Accesibilidad (si sale gris: Info de la app → ⋮ → Permitir ajustes restringidos) y luego desconecta y vuelve a conectar el cable. Toca aquí para abrir Accesibilidad.</string>
     <string name="helper_auto_starting">Encendiendo las apps del carro…</string>
+    <string name="dead_cable_title">El carro ve tu celular, pero el cable no pasa datos</string>
+    <string name="dead_cable_body">Tu celular dejó el USB en «Solo carga». Prueba otro cable o puerto. Si tienes prendida la Depuración USB, apágala, reinicia el celular y vuelve a conectar. Si sigue igual, envía tus registros desde DriveDeck.</string>
     <string name="helper_notif_title">Las apps del carro están apagadas</string>
     <string name="helper_notif_body">Toca Encender. Si no prende, abre DriveDeck para ver qué revisar.</string>
     <string name="helper_notif_start">Encender</string>
@@ -542,6 +547,8 @@
     <string name="fuel_history_all">TODAS LAS CARGAS</string>
     <string name="fuel_history_share">Compartir como tabla (CSV)</string>
     <string name="fuel_drop">Tu último tanque rindió %d %% menos que de costumbre. Revisa la presión de las llantas y, si se repite, coméntalo en el servicio.</string>
+    <string name="settings_screen_awake">Mantener la pantalla del celular prendida en el carro</string>
+    <string name="settings_screen_awake_body">En Android 12 o anterior, si la pantalla del celular se apaga, la del carro se congela o muestra el reloj de bloqueo. Con esto, mientras estés conectado al carro, la pantalla del celular se queda prendida pero oscurecida. Si presionas el botón de apagar, se apaga igual.</string>
     <string name="settings_usb_kick">Despertar al carro si no responde</string>
     <string name="settings_usb_kick_body">Si el carro no pide el celular en 12 segundos de conectarlo, DriveDeck reinicia el USB del celular, como desconectar y conectar el cable (hasta dos veces). Necesita las apps del carro encendidas. En una computadora puede causar un corte breve.</string>
     <string name="menu_title">Mi carro</string>

@@ -256,6 +256,7 @@ private fun CarHomeGroup() {
     var debugGuard by remember { mutableStateOf(AppSettings.debugGuard(context)) }
     var touchGuard by remember { mutableStateOf(AppSettings.touchGuard(context)) }
     var usbKick by remember { mutableStateOf(AppSettings.usbKick(context)) }
+    var screenAwake by remember { mutableStateOf(AppSettings.screenAwake(context)) }
     val canGuard = remember { dev.caraalink.shell.DebugGuard.canToggle(context) }
     var pickingTheme by remember { mutableStateOf(false) }
     var photoMenu by remember { mutableStateOf(false) }
@@ -396,6 +397,18 @@ private fun CarHomeGroup() {
                     AppSettings.setUsbKick(context, it)
                     // Tell the running helper now; a stopped one hears it on the next connection.
                     Thread { dev.caraalink.shell.CarShell.Client.open(context)?.close() }.start()
+                })
+            },
+        )
+        if (AppSettings.screenAwakeApplies) ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            headlineContent = { Text(stringResource(R.string.settings_screen_awake), style = MaterialTheme.typography.bodyLarge) },
+            supportingContent = { Text(stringResource(R.string.settings_screen_awake_body), color = Dash.Muted) },
+            leadingContent = { Icon(rememberVectorPainter(Icons.Rounded.Info), contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            trailingContent = {
+                Switch(checked = screenAwake, onCheckedChange = {
+                    screenAwake = it
+                    AppSettings.setScreenAwake(context, it)
                 })
             },
         )
